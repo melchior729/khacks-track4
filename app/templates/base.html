@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Fergie ΓÇö Smalltown Bigportal{% endblock %}</title>
+<link rel="stylesheet" href="/static/css/portal.css">
+{% block head_extra %}{% endblock %}
+<script src="/static/js/portal_islands.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="site-header__inner">
+    <p class="site-header__masthead">
+      <a class="site-header__wordmark" href="/">Fergie</a>
+      <span class="site-header__tagline">the town portal</span>
+    </p>
+    <nav class="site-nav" aria-label="Primary">
+      <ul class="site-nav__list">
+        <li><a href="/business">Directory</a></li>
+        <li><a href="/events">Events</a></li>
+        <li><a href="/notices">Notices</a></li>
+        <li><a href="/board">Board</a></li>
+        {% if g.user and 'admin' in g.user.roles %}
+        <li><a href="/queue">Queue</a></li>
+        <li><a href="/admin">Dashboard</a></li>
+        {% endif %}
+        {% if g.user %}
+        <li><a href="/board/post">Post</a></li>
+        <li class="site-nav__account">
+          {{ g.user.display_name }} ┬╖
+          <form class="site-nav__signout" method="post" action="/logout"><button type="submit">Sign out</button></form>
+        </li>
+        {% else %}
+        <li><a href="/login">Sign in</a></li>
+        {% endif %}
+      </ul>
+    </nav>
+  </div>
+</header>
+<main id="main">
+  {% for category, message in get_flashed_messages(with_categories=true) %}
+  <div class="flash flash--{{ category }}">{{ message }}</div>
+  {% endfor %}
+{% block content %}{% endblock %}
+</main>
+<footer class="site-footer">
+  <div class="site-footer__inner">
+    <nav class="site-footer__links">
+      <a href="/privacy">Privacy &amp; consent</a>
+      <a href="/data/manifest">Where our facts come from</a>
+      <a href="/health">Site status</a>
+    </nav>
+    <p class="site-footer__note">Fergie, on the Bannock River ΓÇö every fact on this site says where it came from and when.</p>
+  </div>
+</footer>

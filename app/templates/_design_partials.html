@@ -1,0 +1,53 @@
+{#- Design partials for the Fergie portal ΓÇö Agent B.
+    Import with: {% from "_design_partials.html" import business_or_event_card, flash_stack, provenance, badges, empty_state with context %}
+    All macros are defensive: they render sensibly on missing fields. -#}
+{% macro business_or_event_card(data, kind='business') -%}
+<article class="portal-card portal-card--link">
+  <p class="portal-card__kicker">{% if kind == 'event' %}Event{% elif kind == 'notice' %}Notice{% else %}{{ data.get('category', 'Business')|replace('-', ' ') }}{% endif %}</p>
+  <h3 class="portal-card__heading">
+    {%- if kind == 'event' -%}
+      <a href="/events/{{ data.get('id', '') }}">{{ data.get('title', 'Untitled event') }}</a>
+    {%- else -%}
+      <a href="/business/{{ data.get('id', '') }}">{{ data.get('name', 'Untitled business') }}</a>
+    {%- endif -%}
+  </h3>
+  <p class="portal-card__meta">
+    {% if kind == 'event' %}
+      {% if data.get('starts') %}<span>{{ data.get('starts')|truncate(16, true, '') }}</span>{% endif %}
+      {% if data.get('location_text') %}<span>{{ data.get('location_text') }}</span>{% endif %}
+      {% if data.get('is_free') %}<span>free</span>{% endif %}
+      {% if data.get('event_status') and data.get('event_status') != 'scheduled' %}<span class="badge badge--pending">{{ data.get('event_status') }}</span>{% endif %}
+    {% else %}
+      {% if data.get('subcategory') %}<span>{{ data.get('subcategory') }}</span>{% endif %}
+      {% if data.get('address', {}).get('neighbourhood') %}<span>{{ data.get('address', {}).get('neighbourhood') }}</span>{% endif %}
+      {% if data.get('status') %}<span class="badge badge--{{ data.get('status') }}">{{ 'Open now' if data.get('status') == 'open' else 'Closed' }}</span>{% endif %}
+    {% endif %}
+  </p>
+  {%- set body_text = data.get('description', '') -%}
+  {% if body_text %}<div class="portal-card__body">{{ body_text }}</div>{% endif %}
+</article>
+{%- endmacro %}
+{% macro flash_stack() -%}
+{% for category, message in get_flashed_messages(with_categories=true) %}
+<div class="flash flash--{{ category }}">{{ message }}</div>
+{% endfor %}
+{%- endmacro %}
+{% macro provenance(sources, label='Where this comes from') -%}
+{% if sources %}
+<p class="provenance" data-asof-label="{{ label }}">
+  <span class="provenance__label">{{ label }}:</span>
+  {% for s in sources %}{% if not loop.first %} ┬╖ {% endif %}<span class="provenance__source">{{ s.source }}</span>, as of <time class="provenance__asof" datetime="{{ s.as_of }}">{{ s.as_of }}</time>{% endfor %}
+</p>
+{% endif %}
+{%- endmacro %}
+{% macro badges(open_now=None, moderation_status=None, claim_status=None) -%}
+{% if open_now is not none %}<span class="badge badge--{{ 'open' if open_now else 'closed' }}">{{ 'Open now' if open_now else 'Closed now' }}</span>{% endif %}
+{% if moderation_status %}<span class="badge badge--{{ moderation_status }}">{{ moderation_status }}</span>{% endif %}
+{% if claim_status %}<span class="badge">{{ claim_status }}</span>{% endif %}
+{%- endmacro %}
+{% macro empty_state(message, action_url=None, action_label=None) -%}
+<div class="empty-state">
+  <p>{{ message }}</p>
+  {% if action_url and action_label %}<p><a class="btn" href="{{ action_url }}">{{ action_label }}</a></p>{% endif %}
+</div>
+{%- endmacro %}
