@@ -403,3 +403,71 @@ th { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; colo
   color: var(--paper);
 }
 .consent-banner__btn--secondary:hover, .consent-banner button:not(:first-child):hover { background: var(--stone-800); }
+/* ============================================================
+   Compatibility layer for landed page templates (additive ΓÇö
+   these pages may use page-specific class names alongside the
+   portal-card / badge system).
+   ============================================================ */
+/* header/nav already renders A's pages; base utilities first */
+.muted { color: var(--text-soft); }
+.visually_hidden {
+  position: absolute;
+  width: 1px; height: 1px;
+  margin: -1px; padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.stack-list { list-style: none; margin: 0; padding: 0; }
+.stack-list > li { padding: 0.55rem 0; border-bottom: 1px solid var(--line-soft); }
+.stack-list > li:last-child { border-bottom: none; }
+.notice-line { margin: 0; font-size: 0.95rem; }
+/* front-door hero + search box */
+.hero {
+  background: linear-gradient(180deg, var(--river-100), var(--paper) 78%);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius);
+  padding: 1.6rem 1.2rem;
+  margin: 0 0 1.4rem;
+}
+.hero h1 {
+  font-family: var(--serif);
+  font-size: 2rem;
+  margin: 0 0 0.3rem;
+  line-height: 1.1;
+}
+.hero__summary { color: var(--text-soft); max-width: 44rem; margin: 0 0 0.9rem; }
+.searchbox { display: flex; gap: 0.5rem; max-width: 34rem; }
+.searchbox input { flex: 1; }
+.searchbox button { white-space: nowrap; }
+/* front-door category quick links + two-column layout */
+.quick-cats { margin: 0 0 1.4rem; }
+.quick-cats ul { list-style: none; display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0; padding: 0; }
+.quick-cats a {
+  display: inline-block;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  padding: 0.25rem 0.8rem;
+  font-size: 0.9rem;
+  color: var(--river-600);
+  text-decoration: none;
+}
+.quick-cats a:hover { border-color: var(--river-400); color: var(--river-700); }
+.front-grid { display: grid; grid-template-columns: 1fr; gap: 1.2rem; }
+.front-col h2 {
+  font-family: var(--serif);
+  font-size: 1.25rem;
+  margin: 0 0 0.5rem;
+}
+.front-col h2 a { color: var(--ink); text-decoration: none; }
+.front-col h2 a:hover { color: var(--river-600); text-decoration: underline; }
+/* auth page: three one-click demo logins */
+.auth-page { max-width: 34rem; margin: 1.5rem auto; text-align: center; }
+.auth-page h1 { font-family: var(--serif); font-size: 1.8rem; margin: 0.4rem 0 0.6rem; }
+.demo-logins { display: grid; gap: 0.7rem; margin: 1.2rem 0; }
+.btn--wide { width: 100%; padding: 0.7rem 1rem; font-size: 1rem; }
+@media (min-width: 720px) {
+  .front-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
