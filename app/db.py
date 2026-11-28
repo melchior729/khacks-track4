@@ -163,6 +163,7 @@ class Town:
         self._dbh.row_factory = sqlite3.Row
         self._dbh.execute("PRAGMA journal_mode=WAL")
         self._init_schema()
+        self._seed_review_queue()
 
     # -- helpers -----------------------------------------------------------
 
@@ -173,6 +174,40 @@ class Town:
     def _commit(self) -> None:
         with self._lock:
             self._dbh.commit()
+
+    def _seed_review_queue(self) -> None:
+        """Idempotently copy the seed review backlog into queue_items.
+
+        Every seed item gets a deterministic queue_id ("sq_<seed id>") so
+        INSERT OR IGNORE keeps this read-only seed from ever duplicating
+        rows. Decided seeds keep their decided status, so only the pending
+        ones surface in /queue.
+        """
+        for item in self.review_queue_seed:
+            payload = {
+                k: v for k, v in item.items()
+                if k not in ("id", "submitted", "reviewed_by", "business_id",
+                             "status", "submitted_by", "details")
+            }
+            self._execute(
+                "INSERT OR IGNORE INTO queue_items "
+                "(queue_id, kind, target_id, business_id, submitted_by, note, "
+                "payload_json, status, created_at, reviewed_by) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (
+                    f"sq_{item['id']}",
+                    item["kind"],
+                    item.get("reply_id"),
+                    item.get("business_id"),
+                    item.get("submitted_by"),
+                    item.get("details") or "",
+                    json.dumps(payload) if payload else None,
+                    item["status"],
+                    item.get("submitted") or None,
+                    item.get("reviewed_by"),
+                ),
+            )
+        self._commit()
 
     def _init_schema(self) -> None:
         schema = {
