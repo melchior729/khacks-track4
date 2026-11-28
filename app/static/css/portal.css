@@ -1,5 +1,5 @@
 /* ============================================================
-   Fergie portal design system ΓÇö Agent B
+   Fergie portal design system — Agent B
    Tokens first: limestone stone-greys, moss green, river blue,
    cream paper, ink. Everything else is built from these.
    ============================================================ */
@@ -326,7 +326,7 @@ th { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; colo
 .search-form { display: flex; gap: 0.5rem; max-width: 34rem; margin: 0 0 1rem; }
 .search-form input { flex: 1; }
 .search-form button { white-space: nowrap; }
-/* ---------- responsive: two-up cards and roomier chrome ΓëÑ720px ---------- */
+/* ---------- responsive: two-up cards and roomier chrome (>=720px) ---------- */
 @media (min-width: 720px) {
   .site-header__inner {
     flex-direction: row;

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}Fergie ΓÇö Smalltown Bigportal{% endblock %}</title>
+<title>{% block title %}Fergie — Smalltown Bigportal{% endblock %}</title>
 <link rel="stylesheet" href="/static/css/portal.css">
 {% block head_extra %}{% endblock %}
 <script src="/static/js/portal_islands.js" defer></script>
@@ -29,7 +29,7 @@
         {% if g.user %}
         <li><a href="/board/post">Post</a></li>
         <li class="site-nav__account">
-          {{ g.user.display_name }} ┬╖
+          {{ g.user.display_name }} ·
           <form class="site-nav__signout" method="post" action="/logout"><button type="submit">Sign out</button></form>
         </li>
         {% else %}
@@ -52,6 +52,6 @@
       <a href="/data/manifest">Where our facts come from</a>
       <a href="/health">Site status</a>
     </nav>
-    <p class="site-footer__note">Fergie, on the Bannock River ΓÇö every fact on this site says where it came from and when.</p>
+    <p class="site-footer__note">Fergie, on the Bannock River — every fact on this site says where it came from and when.</p>
   </div>
 </footer>

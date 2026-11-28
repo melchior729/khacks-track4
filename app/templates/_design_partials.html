@@ -1,4 +1,4 @@
-{#- Design partials for the Fergie portal ΓÇö Agent B.
+{#- Design partials for the Fergie portal — Agent B.
     Import with: {% from "_design_partials.html" import business_or_event_card, flash_stack, provenance, badges, empty_state with context %}
     All macros are defensive: they render sensibly on missing fields. -#}
 {% macro business_or_event_card(data, kind='business') -%}
@@ -36,7 +36,7 @@
 {% if sources %}
 <p class="provenance" data-asof-label="{{ label }}">
   <span class="provenance__label">{{ label }}:</span>
-  {% for s in sources %}{% if not loop.first %} ┬╖ {% endif %}<span class="provenance__source">{{ s.source }}</span>, as of <time class="provenance__asof" datetime="{{ s.as_of }}">{{ s.as_of }}</time>{% endfor %}
+  {% for s in sources %}{% if not loop.first %} · {% endif %}<span class="provenance__source">{{ s.source }}</span>, as of <time class="provenance__asof" datetime="{{ s.as_of }}">{{ s.as_of }}</time>{% endfor %}
 </p>
 {% endif %}
 {%- endmacro %}
