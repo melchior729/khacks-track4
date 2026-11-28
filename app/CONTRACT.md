@@ -76,7 +76,16 @@ Palette: limestone stone-grey, moss green, river blue, cream paper. Fonts: syste
 - Board posts: SocialMediaPosting JSON-LD (headline, dateCreated, author display name, sharedContent link).
 - All pages: OpenGraph + canonical + meta description from seed fields (no invented facts); `sitemap.xml`; `robots.txt` (allow all).
 
-## Run instructions
+## base.html spec (B creates from scratch — supervisor's scaffold was scrapped)
+
+B owns `app/templates/base.html` from the start. A's page templates inherit it, so:
+
+- Structure: skip-link → `<header class="site-header">` (wordmark link to `/` + `<nav class="site-nav">`: Directory, Events, Notices, Board; role-aware: if `g.user` and `admin` in `g.user.roles` add Queue + Dashboard links; if `g.user` add Post link + `{{ g.user.display_name }} · Sign out` link to POST-target `/logout`; else Sign-in link to `/login`) → `<main id="main">` with flash-stack rendering (Jinja `get_flashed_messages(with_categories=true)` → `.flash.flash--<category>` divs) → `{% block content %}{% endblock %}` → `<footer class="site-footer">` (Privacy & consent → /privacy, Where our facts come from → /data/manifest, Site status → /health).
+- Required Jinja blocks exactly: `{% block title %}{% endblock %}`, `{% block head_extra %}{% endblock %}` (inside `<head>`, after the stylesheet link), `{% block content %}{% endblock %}`.
+- Stylesheet `/static/css/portal.css` + script `/static/js/portal_islands.js` (defer) — A's island JS: cookie-consent banner posting `/api/consent`, copy-link buttons, contact-click beacons to `/api/activity`, prompt-free "Copy link" helper.
+- `/data/manifest` route: A serves `data/manifest.json` content (read-only, pretty JSON) — no change needed in B's work; just keep the footer link pointing there.
+
+Run instructions
 
 - `python run.py` from repo root → dev server on port 8787, debug off.
 - Agents B/C/D may run their own instance on 8788+ while testing.

@@ -19,3 +19,9 @@ build/
 Thumbs.db
 .idea/
 .vscode/
+
+# Runtime state
+runtime/db/
+runtime/logs/
+!runtime/.gitkeep
+
