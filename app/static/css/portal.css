@@ -403,8 +403,15 @@ th { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; colo
   color: var(--paper);
 }
 .consent-banner__btn--secondary:hover, .consent-banner button:not(:first-child):hover { background: var(--stone-800); }
+/* A's landed JS builds: <p class="consent-banner__actions">
+   <button class="btn consent-accept"> / <button class="btn consent-decline"> — style those exact classes */
+.consent-banner .consent-accept, .consent-banner .consent-decline { font-size: 0.9rem; padding: 0.4rem 0.9rem; border-radius: var(--radius); cursor: pointer; }
+.consent-banner .consent-decline { background: transparent; border: 1px solid var(--stone-500); color: var(--paper); }
+.consent-banner .consent-decline:hover { background: var(--stone-800); }
+.consent-banner .consent-accept { background: var(--moss-400); border: 1px solid var(--moss-300); color: var(--stone-900); }
+.consent-banner .consent-accept:hover { background: var(--moss-300); }
 /* ============================================================
-   Compatibility layer for landed page templates (additive ΓÇö
+   Compatibility layer for landed page templates (additive —
    these pages may use page-specific class names alongside the
    portal-card / badge system).
    ============================================================ */
