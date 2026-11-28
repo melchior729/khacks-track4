@@ -168,3 +168,8 @@ Your team owns the work you build.
 Everything you add to this repo is licensed by default under [MIT No Attribution](submission/LICENSE).
 That lets the sponsor and anyone else use, change and share it for any purpose.
 The event's own terms and the sponsor terms also apply. See [docs/faq.md](docs/faq.md).
+## Status
+- [x] Repo created
+- [x] Pick the problem
+- [x] First working demo (66 tests green, DEMO.md walkthrough)
+- [ ] Submission (due Sunday, Nov 29, 2026, 3:00 p.m. ET)
