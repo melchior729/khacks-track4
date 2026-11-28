@@ -133,26 +133,26 @@ Tell us in `SUBMISSION.md` where AI helped and where you overruled it.
 
 ```
 .
-├── README.md            The problem and how this track works
-├── AGENTS.md            Starter file for your AI tools (yours to rewrite)
-├── CLAUDE.md            Points Claude-based tools at AGENTS.md
-├── PRINCIPLES.md        The values we judge against
-├── REQUIREMENTS.md      Must-haves and out of scope
-├── JUDGING.md           Rubric and bonus bounties
-├── LICENSE              The Unlicense: no restrictions on use
-├── docs/
-│   ├── project-directions.md   Non-exhaustive starting points
-│   ├── resources.md            Data sources, APIs, tools, licensing notes
-│   └── faq.md                  Common questions
-├── data/
-│   ├── README.md               The data rule, the manifest and the checker
-│   ├── manifest.json           Every dataset, its source, license and script
-│   ├── check_data.py           Checks the manifest against what's in the repo
-│   ├── seed/                   The fictional town of Fergie. Your demo runs on this
-│   └── open/                   Real, openly licensed data that fills gaps in the seed
-└── submission/
-    ├── SUBMISSION.md           Fill this in. Judging starts here.
-    └── LICENSE                 Default license for everything your team adds
+Γö£ΓöÇΓöÇ README.md            The problem and how this track works
+Γö£ΓöÇΓöÇ AGENTS.md            Starter file for your AI tools (yours to rewrite)
+Γö£ΓöÇΓöÇ CLAUDE.md            Points Claude-based tools at AGENTS.md
+Γö£ΓöÇΓöÇ PRINCIPLES.md        The values we judge against
+Γö£ΓöÇΓöÇ REQUIREMENTS.md      Must-haves and out of scope
+Γö£ΓöÇΓöÇ JUDGING.md           Rubric and bonus bounties
+Γö£ΓöÇΓöÇ LICENSE              The Unlicense: no restrictions on use
+Γö£ΓöÇΓöÇ docs/
+Γöé   Γö£ΓöÇΓöÇ project-directions.md   Non-exhaustive starting points
+Γöé   Γö£ΓöÇΓöÇ resources.md            Data sources, APIs, tools, licensing notes
+Γöé   ΓööΓöÇΓöÇ faq.md                  Common questions
+Γö£ΓöÇΓöÇ data/
+Γöé   Γö£ΓöÇΓöÇ README.md               The data rule, the manifest and the checker
+Γöé   Γö£ΓöÇΓöÇ manifest.json           Every dataset, its source, license and script
+Γöé   Γö£ΓöÇΓöÇ check_data.py           Checks the manifest against what's in the repo
+Γöé   Γö£ΓöÇΓöÇ seed/                   The fictional town of Fergie. Your demo runs on this
+Γöé   ΓööΓöÇΓöÇ open/                   Real, openly licensed data that fills gaps in the seed
+ΓööΓöÇΓöÇ submission/
+    Γö£ΓöÇΓöÇ SUBMISSION.md           Fill this in. Judging starts here.
+    ΓööΓöÇΓöÇ LICENSE                 Default license for everything your team adds
 ```
 
 ## Help during the event
