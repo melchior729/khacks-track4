@@ -318,15 +318,94 @@ def _resolve_ref(ref) -> str | None:
     return ref
 
 
+# Landing page calendar: one headline + one secondary event per month, by
+# season. Ids point at data/seed/events.json; titles are display names
+# (Title Case, shortened) for the same seed events.
+SEASON_CALENDAR = [
+    ("Winter", [
+        ("December", ("evt_030", "Bardsley Christmas Market"), ("evt_005", "Community Christmas Dinner")),
+        ("January", ("evt_045", "Burns Night Supper"), ("evt_007", "New Year's Day Polar Dip")),
+        # Public Skate repeats every Sunday Nov–Mar, so it is on in February too.
+        ("February", ("evt_008", "Pond Skate Day"), ("evt_036", "Sunday Public Skate")),
+    ]),
+    ("Spring", [
+        ("March", ("evt_009", "Maple Weekend"), ("evt_047", "Lions Pancake Breakfast")),
+        ("April", ("evt_010", "Swan Return Parade"), ("evt_013", "River Cleanup")),
+        ("May", ("evt_011", "Antique Row Days"), ("evt_048", "Spring Plant Sale")),
+    ]),
+    ("Summer", [
+        ("June", ("evt_012", "Players Opening Night"), ("evt_049", "Fergie Dance Academy Recital")),
+        ("July", ("evt_051", "Canada Day in the Park"), ("evt_052", "A Midsummer Night's Dream")),
+        ("August", ("evt_014", "Fergie Highland Gathering"), ("evt_054", "Highland Massed Bands")),
+    ]),
+    ("Fall", [
+        ("September", ("evt_018", "Township Fall Fair"), ("evt_016", "Players Closing Night")),
+        ("October", ("evt_023", "Thanksgiving Market"), ("evt_024", "Bardsley Pumpkin Walk")),
+        ("November", ("evt_001", "Santa Claus Parade"), ("evt_025", "Remembrance Day Ceremony")),
+    ]),
+]
+
+ABOUT_THEATRE_SEED = "a summer theatre company that punches above its weight"
+ABOUT_THEATRE_COPY = "the Riverside Players, whose summer theatre season is a highlight of the year"
+
+
+def _calendar_event(ref):
+    """(event_id, display title) -> {id, title}, or None if the seed lacks it."""
+    event_id, title = ref
+    ev = town.get_event(event_id)
+    if not ev or (ev.get("moderation_status") or "approved") != "approved":
+        return None
+    return {"id": event_id, "title": title}
+
+
+def _season_calendar_cells() -> list[dict]:
+    """Flatten SEASON_CALENDAR into one grid, row by row, so months line up
+    across the four season columns. `order` regroups by season on narrow screens."""
+    cells = []
+    for row in range(4):
+        for si, (season, months) in enumerate(SEASON_CALENDAR):
+            order = si * 4 + row
+            if row == 0:
+                cells.append({"kind": "season", "name": season, "order": order})
+                continue
+            month, main, also = months[row - 1]
+            cells.append({
+                "kind": "month",
+                "month": month,
+                "main": _calendar_event(main) or {"id": main[0], "title": main[1]},
+                "also": _calendar_event(also),
+                "order": order,
+            })
+    return cells
+
+
 @app.get("/")
 def home():
+    t = town.town
+    summary = (t.get("summary") or "").replace(ABOUT_THEATRE_SEED, ABOUT_THEATRE_COPY)
+    facts = [
+        {"label": "people", "value": f"{t['population']:,}" if t.get("population") else "—"},
+        {"label": "founded", "value": t.get("founded") or "—"},
+        {"label": "businesses", "value": len(town.businesses)},
+        {"label": "neighbourhoods", "value": len(t.get("neighbourhoods") or [])},
+    ]
+    return render_template(
+        "index.html",
+        town_name=t.get("name", "Fergie"),
+        about_text=summary,
+        facts=facts,
+        calendar_cells=_season_calendar_cells(),
+    )
+
+
+@app.get("/explore")
+def explore():
     q = (request.args.get("q") or "").strip()
     approved = town.approved_posts()
     highlights = approved[:3]
     latest = town.latest_notices(3)
-    seo_lint_ok = True
     return render_template(
-        "index.html",
+        "explore.html",
         q=q,
         categories=town.categories,
         notices=latest,
@@ -463,17 +542,24 @@ def api_search():
 def business_directory():
     q = (request.args.get("q") or "").strip()
     cat = (request.args.get("cat") or "").strip()
-    businesses = town.search_businesses(q=q, cat=cat)
+    only_open = request.args.get("open") == "1"
+    if only_open and not q and not cat:
+        businesses = [town.get_business(bid) for bid in town.businesses]
+    else:
+        businesses = town.search_businesses(q=q, cat=cat)
     # Decorate with open-now for the badges (computed from America/Toronto).
     from app.db import open_now
     for b in businesses:
         b["open_now"] = open_now(b)
+    if only_open:
+        businesses = [b for b in businesses if b["open_now"].get("open") is True]
     cats_index = town.categories_index()
     active_cat = cats_index.get(cat) if cat else None
     return render_template(
         "business_directory.html",
         q=q,
         cat=cat,
+        only_open=only_open,
         active_cat=active_cat,
         businesses=businesses,
         categories=town.categories,

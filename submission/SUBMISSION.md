@@ -123,7 +123,8 @@ If judges can't reach it from this file, they can't judge it.
 
 | What | Source | License |
 |---|---|---|
-| | | |
+| Landing page hero image: *The Old Mill*, George Inness, 1849 (`app/static/img/old-mill-inness-1849.jpg`, resized to 2400px) | Art Institute of Chicago, via [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:George_Inness_-_The_Old_Mill_-_1939.388_-_Art_Institute_of_Chicago.jpg) | Public domain |
+| Jost typeface (landing page wordmark) | [Google Fonts](https://fonts.google.com/specimen/Jost) | SIL Open Font License 1.1 |
 
 ---
 

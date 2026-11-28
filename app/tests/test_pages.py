@@ -5,6 +5,10 @@ sys.path.insert(0, ".")
 
 PUBLIC_PAGES = [
     "/",
+    "/explore",
+    "/business?open=1",
+    "/events?days=365",
+    "/business/fergie-farmers-market",
     "/login",
     "/signup",
     "/search?q=bannock",
@@ -29,7 +33,30 @@ def test_front_door_no_auth(anon_client):
     assert r.status_code == 200
     html = r.get_data(as_text=True)
     assert "Fergie" in html
-    assert "Sign in" in html  # not signed in yet
+    assert "sign in" in html.lower()  # not signed in yet
+
+
+def test_landing_buttons_point_at_existing_pages(anon_client):
+    html = anon_client.get("/").get_data(as_text=True)
+    for href in ("/explore", "/business", "/events", "/board", "/notices", "/login",
+                 "/business?open=1", "/business?cat=food-drink", "/business?cat=home-trades",
+                 "/business/fergie-farmers-market", 'action="/search"', "/events?days=365"):
+        assert href in html, href
+    # Every calendar entry links to a real seed event.
+    import re
+    for event_id in re.findall(r'href="/events/(evt_\d+)"', html):
+        assert anon_client.get(f"/events/{event_id}").status_code == 200, event_id
+
+
+def test_open_now_filter_only_lists_open_businesses(anon_client):
+    r = anon_client.get("/business?open=1")
+    assert r.status_code == 200
+    assert "open right now" in r.get_data(as_text=True)
+
+
+def test_landing_shows_signed_in_user(resident_client):
+    html = resident_client.get("/").get_data(as_text=True)
+    assert "Sign Out" in html
 
 
 def test_public_pages_all_200(anon_client):

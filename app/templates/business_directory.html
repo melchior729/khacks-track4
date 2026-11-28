@@ -21,6 +21,7 @@
 </section>
 
 {% if active_cat %}<p class="lede">Showing <strong>{{ active_cat.name }}</strong>.</p>{% endif %}
+{% if only_open %}<p class="lede">Showing businesses <strong>open right now</strong>.</p>{% endif %}
 
 <section>
   {% if businesses %}

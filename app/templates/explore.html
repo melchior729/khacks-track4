@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Fergie — the town portal{% endblock %}
+{% block content %}
+<section class="hero">
+  <h1>Fergie</h1>
+  {% if town_summary %}<p class="hero__summary">{{ town_summary }}</p>{% endif %}
+  <form class="searchbox" action="/search" method="get" role="search">
+    <label class="visually_hidden" for="front-q">Search the town</label>
+    <input id="front-q" type="search" name="q" placeholder="Who does this? What's open? What's on?" value="{{ q or '' }}">
+    <button type="submit">Search</button>
+  </form>
+</section>
+
+<section class="quick-cats" aria-label="Browse by category">
+  <ul>
+    {% for c in categories %}
+    <li><a href="/business?cat={{ c.id }}">{{ c.name }}</a></li>
+    {% endfor %}
+  </ul>
+</section>
+
+<div class="front-grid">
+  <section class="front-col" aria-labelledby="front-notices">
+    <h2 id="front-notices"><a href="/notices">Notices</a></h2>
+    {% if notices %}
+      <ul class="stack-list">
+        {% for n in notices %}
+        <li>
+          <p class="notice-line"><span class="badge badge--{{ n.severity }}">{{ n.kind|replace('_',' ') }}</span>
+          {{ n.text }} <span class="muted">· {{ n.street }}</span></p>
+        </li>
+        {% endfor %}
+      </ul>
+    {% else %}<p class="muted">No notices right now.</p>{% endif %}
+  </section>
+
+  <section class="front-col" aria-labelledby="front-events">
+    <h2 id="front-events"><a href="/events">This week</a></h2>
+    {% if events %}
+      <ul class="stack-list">
+        {% for e in events %}
+        <li>
+          <p><a href="/events/{{ e.id }}">{{ e.title }}</a></p>
+          <p class="muted">{{ e.starts_dt.strftime('%a %b %d, %I:%M %p') }}
+            {% if e.venue_name %}· {{ e.venue_name }}{% endif %}
+            {% if e.is_free %}· free{% endif %}</p>
+        </li>
+        {% endfor %}
+      </ul>
+    {% else %}<p class="muted">Nothing scheduled this week.</p>{% endif %}
+  </section>
+
+  <section class="front-col" aria-labelledby="front-board">
+    <h2 id="front-board"><a href="/board">On the board</a></h2>
+    {% if board %}
+      <ul class="stack-list">
+        {% for p in board %}
+        <li>
+          <p><a href="/board/{{ p.id }}">{{ p.title }}</a></p>
+          <p class="muted">{{ p.kind|replace('_',' ') }}{% if p.neighbourhood %} · {{ p.neighbourhood|replace('-',' ') }}{% endif %}</p>
+        </li>
+        {% endfor %}
+      </ul>
+    {% else %}<p class="muted">The board is quiet.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

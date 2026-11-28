@@ -1,67 +1,121 @@
-{% extends "base.html" %}
-{% block title %}Fergie — the town portal{% endblock %}
-{% block content %}
-<section class="hero">
-  <h1>Fergie</h1>
-  {% if town_summary %}<p class="hero__summary">{{ town_summary }}</p>{% endif %}
-  <form class="searchbox" action="/search" method="get" role="search">
-    <label class="visually_hidden" for="front-q">Search the town</label>
-    <input id="front-q" type="search" name="q" placeholder="Who does this? What's open? What's on?" value="{{ q or '' }}">
-    <button type="submit">Search</button>
-  </form>
-</section>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Welcome to {{ town_name }}, Ontario</title>
+<meta name="description" content="{{ town_name }}, Ontario: find a local business, see what's on, and catch up on town news.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@600&display=swap">
+<link rel="stylesheet" href="/static/css/landing.css">
+<script src="/static/js/portal_islands.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
 
-<section class="quick-cats" aria-label="Browse by category">
-  <ul>
-    {% for c in categories %}
-    <li><a href="/business?cat={{ c.id }}">{{ c.name }}</a></li>
-    {% endfor %}
-  </ul>
-</section>
+<header class="hero">
+  <nav class="topbar" aria-label="Primary">
+    <div class="wrap">
+      <a class="brand" href="/">{{ town_name }}, Ontario</a>
+      <div class="topbar__right">
+        <ul class="topbar__links">
+          <li><a href="/business">Businesses</a></li>
+          <li><a href="/events">What's On</a></li>
+          <li><a href="/board">Town Board</a></li>
+          <li><a href="/notices">Notices</a></li>
+        </ul>
+        {% if g.user %}
+        <form class="signout" method="post" action="/logout">
+          <span>{{ g.user.display_name }}</span>
+          <button type="submit">Sign Out</button>
+        </form>
+        {% else %}
+        <a class="signin" href="/login">Sign In</a>
+        {% endif %}
+        <details class="menu">
+          <summary aria-label="Menu">☰ Menu</summary>
+          <div class="menu__panel">
+            <a href="/business">Businesses</a>
+            <a href="/events">What's On</a>
+            <a href="/board">Town Board</a>
+            <a href="/notices">Notices</a>
+          </div>
+        </details>
+      </div>
+    </div>
+  </nav>
 
-<div class="front-grid">
-  <section class="front-col" aria-labelledby="front-notices">
-    <h2 id="front-notices"><a href="/notices">Notices</a></h2>
-    {% if notices %}
-      <ul class="stack-list">
-        {% for n in notices %}
-        <li>
-          <p class="notice-line"><span class="badge badge--{{ n.severity }}">{{ n.kind|replace('_',' ') }}</span>
-          {{ n.text }} <span class="muted">· {{ n.street }}</span></p>
-        </li>
+  <img class="hero__img" src="/static/img/old-mill-inness-1849.jpg" alt="A wooden mill beside a stream under a wide sky" fetchpriority="high">
+
+  <div class="wrap" id="main">
+    <h1>Welcome to {{ town_name }}, Ontario</h1>
+    <p class="hero__sub">The stone town on the Bannock</p>
+    <p class="hero__lede">Find a local business, see what's on this weekend, and catch up on town news. No account needed.</p>
+
+    <form class="search" action="/search" method="get" role="search">
+      <label class="visually-hidden" for="landing-q">Search {{ town_name }}</label>
+      <input id="landing-q" type="search" name="q" placeholder="Who does this? What's open?">
+      <button class="btn btn--primary" type="submit">Search</button>
+    </form>
+
+    <ul class="chips" aria-label="Quick links">
+      <li><a href="/business?open=1">Open now</a></li>
+      <li><a href="/business?cat=food-drink">Food &amp; drink</a></li>
+      <li><a href="/business?cat=home-trades">Trades</a></li>
+      <li><a href="/events?days=7">This weekend</a></li>
+      <li><a href="/business/fergie-farmers-market">Farmers' market</a></li>
+    </ul>
+
+    <div class="explore">
+      <a class="btn btn--explore" href="/explore">Explore {{ town_name }} →</a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="band" aria-labelledby="about-h">
+    <div class="wrap about">
+      <div>
+        <h2 id="about-h">About {{ town_name }}</h2>
+        <p>{{ about_text }}</p>
+      </div>
+      <dl class="facts">
+        {% for f in facts %}
+        <div class="fact"><dt>{{ f.label }}</dt><dd>{{ f.value }}</dd></div>
         {% endfor %}
-      </ul>
-    {% else %}<p class="muted">No notices right now.</p>{% endif %}
+      </dl>
+    </div>
   </section>
 
-  <section class="front-col" aria-labelledby="front-events">
-    <h2 id="front-events"><a href="/events">This week</a></h2>
-    {% if events %}
-      <ul class="stack-list">
-        {% for e in events %}
-        <li>
-          <p><a href="/events/{{ e.id }}">{{ e.title }}</a></p>
-          <p class="muted">{{ e.starts_dt.strftime('%a %b %d, %I:%M %p') }}
-            {% if e.venue_name %}· {{ e.venue_name }}{% endif %}
-            {% if e.is_free %}· free{% endif %}</p>
-        </li>
+  <section class="band band--alt" aria-labelledby="year-h">
+    <div class="wrap">
+      <div class="calhead">
+        <h2 id="year-h">A Year in {{ town_name }}</h2>
+        <a href="/events?days=365">All events →</a>
+      </div>
+      <div class="seasons">
+        {% for cell in calendar_cells %}
+          {% if cell.kind == "season" %}
+          <h3 style="--o: {{ cell.order }}">{{ cell.name }}</h3>
+          {% else %}
+          <div class="month" style="--o: {{ cell.order }}">
+            <span class="month__name">{{ cell.month }}</span>
+            <a class="month__main" href="/events/{{ cell.main.id }}">{{ cell.main.title }}</a>
+            {% if cell.also %}<a class="month__also" href="/events/{{ cell.also.id }}">{{ cell.also.title }}</a>{% endif %}
+          </div>
+          {% endif %}
         {% endfor %}
-      </ul>
-    {% else %}<p class="muted">Nothing scheduled this week.</p>{% endif %}
+      </div>
+    </div>
   </section>
+</main>
 
-  <section class="front-col" aria-labelledby="front-board">
-    <h2 id="front-board"><a href="/board">On the board</a></h2>
-    {% if board %}
-      <ul class="stack-list">
-        {% for p in board %}
-        <li>
-          <p><a href="/board/{{ p.id }}">{{ p.title }}</a></p>
-          <p class="muted">{{ p.kind|replace('_',' ') }}{% if p.neighbourhood %} · {{ p.neighbourhood|replace('-',' ') }}{% endif %}</p>
-        </li>
-        {% endfor %}
-      </ul>
-    {% else %}<p class="muted">The board is quiet.</p>{% endif %}
-  </section>
-</div>
-{% endblock %}
+<footer class="footer">
+  <div class="wrap">
+    <span>© Town of {{ town_name }}, Ontario</span>
+    <span><a href="/data/manifest">About</a> · <a href="/privacy">Privacy</a></span>
+  </div>
+</footer>
+</body>
+</html>
