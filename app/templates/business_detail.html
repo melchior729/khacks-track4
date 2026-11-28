@@ -101,7 +101,7 @@
       <tbody>
         {% for key, val in b.attributes.items() %}
           {% if key not in ('attributes_as_of', 'attributes_source') and not val is mapping %}
-          <tr><th scope="row">{{ key|replace('_',' ') }}</th><td>{{ val }}</td></tr>
+          <tr><th scope="row">{{ key|replace('_',' ') }}</th><td>{{ val if val is string else val|join(', ') }}</td></tr>
           {% endif %}
         {% endfor %}
       </tbody>

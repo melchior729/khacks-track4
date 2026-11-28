@@ -152,6 +152,7 @@ class Town:
         self.business_updates: list[dict] = _load_json("business_updates.json")
         self.shoutouts: list[dict] = _load_json("shoutouts.json")
         self.review_queue_seed: list[dict] = _load_json("review_queue.json")
+        self.overlay_cache: dict[str, dict] = {}
 
         with open(os.path.join(SEED_DIR, "town.json"), "r", encoding="utf-8") as fh:
             self.town = json.load(fh)
@@ -758,6 +759,10 @@ class Town:
         self._commit()
 
     def overlay_for(self, business_id: str) -> dict:
+        # Read-through every call: with multiple Town instances sharing one
+        # SQLite file (tests, admin scripts), a per-instance cache would serve
+        # pre-edit overlays after another instance writes. SQLite is cheap
+        # enough at Fergie's scale that caching bought nothing but staleness.
         with self._lock:
             rows = self._dbh.execute(
                 "SELECT * FROM overlay WHERE business_id = ?", (business_id,)
@@ -796,6 +801,7 @@ class Town:
                 updated_by=updated_by,
             )
             written.append({"field": field, "source": source, "as_of": as_of})
+        self.overlay_cache.pop(business_id, None)
         return written
 
     def get_business(self, business_id: str) -> "dict | None":
@@ -803,14 +809,18 @@ class Town:
         if not base:
             return None
         ov = self.overlay_for(business_id)
-        if not ov:
-            return deepcopy(base)
-        return _apply_overlay(base, ov)
+        out = deepcopy(base) if not ov else _apply_overlay(base, ov)
+        # Provenance travels with the business record (seed sources, with
+        # runtime overlay rows taking precedence).
+        out["provenance"] = fact_provenance_rows(out)
+        return out
 
     def search_businesses(self, q: str = "", cat: str = "") -> list[dict]:
         """Directory filter by free text + category id, overlay-applied."""
-        q = (q or "").lower()
-        cat = (cat or "").lower()
+        q = (q or "").lower().strip()
+        cat = (cat or "").lower().strip()
+        if not q and not cat:
+            return []
         out = []
         for b in self.businesses.values():
             if cat and (b.get("category") or "").lower() != cat:
@@ -935,6 +945,8 @@ class Town:
 
     def search_events(self, q: str = "") -> list[dict]:
         q = (q or "").lower()
+        if not q:
+            return []
         out = [
             e for e in self.events.values()
             if q in ((e.get("title") or "") + " " + (e.get("description") or "")).lower()
@@ -944,6 +956,8 @@ class Town:
 
     def search_notices(self, q: str = "") -> list[dict]:
         q = (q or "").lower()
+        if not q:
+            return []
         out = [
             n for n in self.notices
             if q in ((n.get("text") or "") + " " + (n.get("street") or "")).lower()
@@ -953,11 +967,13 @@ class Town:
 
     def search_posts(self, q: str = "", approved_only: bool = True) -> list[dict]:
         q = (q or "").lower()
+        if not q:
+            return []
         source = self.seed_posts if approved_only else self.all_board_posts()
         out = []
         for p in source:
             hay = ((p.get("title") or "") + " " + (p.get("body") or "")).lower()
-            if (not q or q in hay) and (not approved_only or p.get("status") == "approved"):
+            if q in hay and (not approved_only or p.get("status") == "approved"):
                 out.append(p)
         out.sort(key=lambda p: p.get("created") or "", reverse=True)
         return out

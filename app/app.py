@@ -46,6 +46,7 @@ MANIFEST_PATH = os.path.join(DATA_DIR, "manifest.json")
 
 town = Town()
 
+
 # The demo board kinds the post form offers (from the seed's own kinds).
 BOARD_KINDS = [
     ("general", "General message"),
@@ -66,6 +67,23 @@ EDITABLE_FIELDS = [
 ]
 
 PRICE_LEVELS = ["$", "$$", "$$$", "$$$$"]
+
+# Per-endpoint error pages for role refusals (fall back to the generic one).
+ERROR_TEMPLATES = {
+    "board_post_submit": "board_post_form.html",
+}
+
+
+def _rebind_town(new_town: Town) -> None:
+    """Swap the runtime store for a fresh one (tests, data reload).
+
+    Raises TypeError if handed anything that is not a Town instance — that's
+    the same type check the routes below rely on for store calls.
+    """
+    global town
+    if not isinstance(new_town, Town):
+        raise TypeError("_rebind_town expects a Town instance")
+    town = new_town
 
 
 def _manifest_json() -> dict:
@@ -121,7 +139,15 @@ def load_session_user() -> None:
     g.user = None
     token = request.cookies.get(SESSION_COOKIE_NAME)
     if token:
-        g.user = _read_session_token(token)
+        user = _read_session_token(token)
+        if user:
+            # Sessions resolve roles from the live store, so they follow the
+            # current seed even if the runtime store was rebound (tests,
+            # data reload) after the cookie was minted.
+            user["roles"] = list(
+                (town.lookup_user(user["id"]) or {}).get("roles") or user["roles"]
+            )
+            g.user = user
 
 
 SESSION_COOKIE_NAME = "session_token"
@@ -142,15 +168,51 @@ def role_ok(roles: str | list[str]) -> bool:
     return all(r in have for r in want)
 
 
-def require_role(roles: str | list[str]):
-    """Server-side gate: reject without the role, before any work happens."""
+def require_role(
+    roles: str | list[str],
+    friendly: bool = False,
+    not_exempted: bool = True,
+    any_of: bool = False,
+):
+    """Server-side gate: reject without the role, before any work happens.
+
+    Strict: the signed-in account must genuinely hold the listed role(s) —
+    ALL of them by default, or ANY of them with ``any_of=True`` (used where
+    two distinct account kinds are both legitimate, e.g. /edit). There is no
+    implicit role equivalence — a business_owner is not a resident.
+
+    ``friendly=True`` returns an explanatory 403 for signed-in users with the
+    wrong role instead of bouncing them to /login. Anonymous visitors always
+    get the login redirect (they *can* sign in to gain the role).
+    """
 
     def decorator(fn):
         from functools import wraps
 
         @wraps(fn)
         def wrapper(*args, **kwargs):
-            if not role_ok(roles):
+            want = list(roles) if isinstance(roles, (list, tuple)) else [roles]
+            check = any if any_of else all
+            if not check(has_role(r) for r in want):
+                if friendly and g.user:
+                    template = ERROR_TEMPLATES.get(request.endpoint) or "error.html"
+                    if template == "board_post_form.html":
+                        return render_template(
+                            template, kinds=BOARD_KINDS, errors=[friendly]
+                        ), 403
+                    return render_template(
+                        template,
+                        code=403,
+                        title="Not for your account",
+                        message=friendly,
+                    ), 403
+                if g.user:
+                    return render_template(
+                        "error.html",
+                        code=403,
+                        title="Not for your account",
+                        message="Your account doesn't have the role this action needs.",
+                    ), 403
                 flash("Sign in with the right role to do that.", "error")
                 next_url = request.full_path if request.query_string else request.path
                 return redirect(url_for("login", next=next_url))
@@ -302,7 +364,8 @@ def login_post():
             )
             log_activity_now("login", action=demo)
             return resp
-    return render_template("login.html", error="Unknown demo account."), 400
+    flash("Unknown demo account.", "error")
+    return redirect(url_for("login"))
 
 
 @app.post("/logout")
@@ -321,9 +384,11 @@ def me():
         {
             "ok": True,
             "data": {
-                "user_id": g.user["id"],
-                "display_name": g.user["display_name"],
-                "roles": g.user.get("roles") or [],
+                "user": {
+                    "id": g.user["id"],
+                    "display_name": g.user["display_name"],
+                    "roles": g.user.get("roles") or [],
+                }
             },
         }
     )
@@ -462,12 +527,29 @@ def _business_context(b: dict) -> dict:
     }
 
 
+def _display_value(value: str) -> str:
+    """Overlay/list values are stored as JSON text — show them plainly."""
+    if isinstance(value, str) and value[:1] == "[":
+        try:
+            return ", ".join(str(v) for v in json.loads(value))
+        except (ValueError, json.JSONDecodeError):
+            return value
+    return value
+
+
 @app.get("/business/<business_id>")
 def business_detail(business_id: str):
     b = town.get_business(business_id)
     if not b:
         abort(404)
     ctx = _business_context(b)
+    # JSON-stored overlay values (e.g. an edited list field) read plainly.
+    ctx = {
+        **ctx,
+        "overlay_display": {
+            f: _display_value(r["value"]) for f, r in ctx.get("_overlay_fields", {}).items()
+        },
+    }
     return render_template("business_detail.html", b=ctx, categories=town.categories)
 
 
@@ -574,7 +656,7 @@ def board_post_form():
 
 
 @app.post("/board/post")
-@require_role("resident")
+@require_role("resident", friendly="Only resident accounts can post to the board.")
 def board_post_submit():
     kind = request.form.get("kind") or "general"
     title = (request.form.get("title") or "").strip()
@@ -611,7 +693,7 @@ def board_post_submit():
 
 
 @app.post("/board/<post_id>/reply")
-@require_role("resident")
+@require_role("resident", friendly="Only resident accounts can reply to posts.")
 def board_reply_submit(post_id: str):
     post = town.get_post(post_id)
     if not post:
@@ -655,7 +737,7 @@ def board_reply_submit(post_id: str):
 
 
 @app.post("/claim/<business_id>")
-@require_role("resident")
+@require_role("resident", friendly="Only resident accounts can claim a business.")
 def claim_business(business_id: str):
     business = town.get_business(business_id)
     if not business:
@@ -683,46 +765,46 @@ def claim_business(business_id: str):
 
 
 def _apply_edit_fields(business_id: str, fields: dict, user_id: str) -> list[dict]:
-    """Apply a dict of dotted-field -> value; only known, existing fields."""
-    business = town.businesses.get(business_id) or {}
-    allowed = []
-    for f in fields:
-        root = f.split(".")[0]
-        if root in {ef[0].split(".")[0] for ef in EDITABLE_FIELDS}:
-            allowed.append(f)
-    written = []
-    for f in allowed:
-        value = fields[f]
-        town.write_overlay(
-            business_id,
-            f,
-            value if isinstance(value, str) else json.dumps(value),
-            source=f"verified owner · {user_id}",
-            as_of=today_iso(),
-            updated_by=user_id,
-        )
-        written.append(f)
-    return written
+    """Apply a dict of dotted-field -> value; only known, existing fields.
+
+    Delegates to Town.apply_verified_owner_edit, which writes provenanced
+    overlay rows and invalidates the per-business overlay cache (so the edit
+    is live on the very next read).
+    """
+    allowed_roots = {ef[0].split(".")[0] for ef in EDITABLE_FIELDS}
+    allowed = {f: v for f, v in fields.items() if f.split(".")[0] in allowed_roots}
+    if not allowed:
+        return []
+    return town.apply_verified_owner_edit(business_id, user_id, allowed)
 
 
 @app.post("/edit/<business_id>")
-@require_role("resident")
+@require_role(
+    ["resident", "business_owner"],
+    friendly="Only residents or verified business owners can suggest edits.",
+    any_of=True,
+)
 def edit_business(business_id: str):
     business = town.get_business(business_id)
     if not business:
         abort(404)
 
     # Accept field/new_value pairs from the form (multiple fields allowed).
+    # A field may arrive as field_<name>=<value>, new_value_<name>=<value>,
+    # or both; the first non-empty of the two wins.
     fields = {}
+    candidates: dict[str, list[str]] = {}
     for key in request.form:
-        if key.startswith("field_"):
+        if key.startswith("new_value_"):
+            f = key[len("new_value_"):]
+            candidates.setdefault(f, []).insert(0, request.form.get(key))
+        elif key.startswith("field_"):
             f = key[6:]
-            value = request.form.get(key)
-            new_value = request.form.get("new_value_" + f)
-            if f == "owner_content.text":
-                value = new_value
-            if value not in (None, ""):
-                fields[f] = value
+            candidates.setdefault(f, []).append(request.form.get(key))
+    for f, values in candidates.items():
+        value = next((v for v in values if v not in (None, "")), None)
+        if value is not None:
+            fields[f] = value
     if not fields:
         f = (request.form.get("field") or "").strip()
         v = (request.form.get("new_value") or "").strip()
@@ -733,13 +815,18 @@ def edit_business(business_id: str):
         return render_template("business_detail.html", b=_business_context(business),
                                categories=town.categories, edit_error="Nothing to change."), 400
 
-    if town.is_verified_owner(g.user["id"], business_id):
+    # A verified owner's edits to their OWN business go LIVE now (also
+    # recognises legacy seed business_roles; still own-business only).
+    is_owner = town.is_verified_owner(g.user["id"], business_id) or any(
+        r.get("business_id") == business_id for r in town.roles_for_user(g.user["id"])
+    )
+    if is_owner:
         # C3: a verified owner's edits to their own business go LIVE now.
         written = _apply_edit_fields(business_id, fields, g.user["id"])
         log_activity_now(event_type="business_edit_live", business_id=business_id)
         flash(
             "Saved live. Your edit is on the page with provenance: "
-            + ", ".join(written),
+            + ", ".join(w["field"] for w in written),
             "ok",
         )
         return redirect(url_for("business_detail", business_id=business_id))
@@ -769,7 +856,7 @@ def _author_display(uid: str) -> str:
 
 
 @app.get("/queue")
-@require_role("admin")
+@require_role("admin", friendly="The review queue is for admin accounts only.")
 def queue_page():
     items = town.pending_queue_items()
     decorated = []
@@ -825,6 +912,18 @@ def _apply_queue_decision(item: dict, status: str, reviewer_id: str) -> None:
                 (reviewer_id, item.get("submitted_by"), item.get("business_id")),
             )
             town._dbh.commit()
+        # Make the verified status visible on the business page too (overlay,
+        # with provenance, so the seed file itself stays untouched).
+        if item.get("business_id"):
+            town.write_overlay(
+                item["business_id"],
+                "claim.status",
+                "verified",
+                source=f"admin verification · {reviewer_id}",
+                as_of=today_iso(),
+                updated_by=reviewer_id,
+            )
+            town.overlay_cache.pop(item["business_id"], None)
     elif kind == "edit" and status == "approved":
         fields = (item.get("payload") or {}).get("fields") or {}
         _apply_edit_fields(item.get("business_id"), fields, item.get("submitted_by") or reviewer_id)
@@ -832,19 +931,25 @@ def _apply_queue_decision(item: dict, status: str, reviewer_id: str) -> None:
 
 
 @app.get("/admin")
-@require_role("admin")
+@require_role("admin", friendly="The admin dashboard is for admin accounts only.")
 def admin_stub():
     # Module D replaces the contents of dashboard_admin.html.
     return render_template("dashboard_admin.html")
 
 
 @app.get("/dashboard/owner/<business_id>")
-@require_role("resident")
+@require_role("business_owner", friendly="Owner dashboards are for verified business owners.")
 def owner_dashboard_stub(business_id: str):
     business = town.get_business(business_id)
     if not business:
         abort(404)
-    if not town.is_verified_owner(g.user["id"], business_id):
+    # server-side check beyond the decorator: must be the VERIFIED owner of
+    # THIS business (seed business_roles for legacy owners, verified_owners
+    # for resident-claimants promoted by an admin).
+    allowed = town.is_verified_owner(g.user["id"], business_id) or any(
+        r.get("business_id") == business_id for r in town.roles_for_user(g.user["id"])
+    )
+    if not allowed:
         flash("You're not the verified owner of that business.", "error")
         return redirect(url_for("business_detail", business_id=business_id))
     return render_template("dashboard_owner.html", business_id=business_id, business_name=business["name"])
