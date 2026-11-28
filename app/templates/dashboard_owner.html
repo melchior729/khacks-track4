@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Owner dashboard{% if business_name %} · {{ business_name }}{% endif %} · Fergie{% endblock %}
+{% block content %}
+<section class="dash-stub">
+  <h1>Owner dashboard{% if business_name %}: {{ business_name }}{% endif %}</h1>
+  <p class="lede">Your page's traffic and leads — group counts only, never who the people were.</p>
+  <p class="muted">This page is a stub — module D (analytics) fills it in with the real numbers for this business.</p>
+</section>
+{% endblock %}

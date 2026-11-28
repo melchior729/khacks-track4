@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Community board · Fergie{% endblock %}
+{% block content %}
+<section class="board-head">
+  <h1>Community board</h1>
+  <p class="lede">What the town is saying. New posts wait for a moderator before they appear.</p>
+  {% if g.user %}
+    <p><a class="btn" href="/board/post">Post to the board</a></p>
+  {% else %}
+    <p class="muted"><a href="/login">Sign in</a> to post or reply.</p>
+  {% endif %}
+</section>
+
+{% if mine %}
+<section class="mine-pending" aria-label="Your posts awaiting review">
+  <h2>Your posts awaiting review</h2>
+  <ul class="stack-list">
+    {% for p in mine %}
+    <li>
+      <p><strong>{{ p.title }}</strong> <span class="badge badge--{{ p.status }}">{{ 'awaiting review' if p.status == 'pending' else p.status }}</span></p>
+      <p class="muted">{{ p.created }} · <a href="/board/{{ p.id }}">permalink</a></p>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section aria-label="Approved posts">
+  {% if posts %}
+  <ul class="stack-list board-list">
+    {% for p in posts %}
+    <li>
+      <p class="board-kicker"><span class="badge">{{ p.kind_label }}</span>
+        {% if p.neighbourhood %}<span class="muted">· {{ p.neighbourhood|replace('-',' ') }}</span>{% endif %}
+        <span class="muted">· {{ p.created }}</span></p>
+      <p><a href="/board/{{ p.id }}">{{ p.title }}</a></p>
+      <p>{{ p.body|truncate(180) }}</p>
+      <p class="muted shared-post" data-post-id="{{ p.id }}">
+        {{ p.author_name }}
+        {% if p.reply_count %} · {{ p.reply_count }} replies{% endif %}
+        · <button type="button" class="linklike copy-link" data-copy="/board/{{ p.id }}">Copy link</button>
+      </p>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty-state"><p>The board is quiet right now.</p></div>
+  {% endif %}
+</section>
+{% endblock %}

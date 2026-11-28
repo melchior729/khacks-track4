@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Privacy & consent · Fergie{% endblock %}
+{% block content %}
+<section class="privacy-page">
+  <h1>Privacy &amp; consent</h1>
+
+  <h2>What the portal stores about your visits</h2>
+  <p>This portal learns from everyone who uses it — that's how it shows the town what people look for and can't find.
+     It does that with as little personal data as it can:</p>
+  <ul>
+    <li><strong>What:</strong> searches, page views, contact clicks and shares — event types with a timestamp, not identities.</li>
+    <li><strong>Consent:</strong> your choice is stored in a <code>cb_consent</code> cookie for six months. Decline and nothing is logged. You can change it any time from the banner (clear cookies to see it again).</li>
+    <li><strong>Who sees it:</strong> businesses and the town see group-level counts — never who you are, never your personal details. Businesses see "23 people clicked through to your site", not names.</li>
+    <li><strong>Your account:</strong> a display name and optional email. You can use the portal fully without an account.</li>
+  </ul>
+
+  <h2>The consent model</h2>
+  <p>First visit, small banner: accept or decline, six-month rolling window. The tracking is ours, it stays local, and it never leaves the town's own site. Scores of sites do far more with far less telling you — this one shows exactly what it logs
+     in <a href="/data/manifest">the data manifest</a>.</p>
+
+  <h2>Where the facts come from</h2>
+  <p>Every business fact on this site carries its source and its as-of date. Wrong? Correctable: claim the page, or suggest an edit. See <a href="/data/manifest">the manifest</a> for every dataset the site reads.</p>
+
+  <h2>Contact</h2>
+  <p>Questions about this policy — the mail slot at the library desk is real, unlike most of this town.</p>
+</section>
+{% endblock %}

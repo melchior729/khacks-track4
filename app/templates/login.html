@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Sign in · Fergie{% endblock %}
+{% block content %}
+<section class="auth-page">
+  <h1>Sign in</h1>
+  <p class="lede">One click, no password. Pick the demo role you need — this is the town's shared test portal.</p>
+  <div class="demo-logins">
+    <form method="post" action="/login">
+      <input type="hidden" name="demo" value="demo_admin">
+      <button type="submit" class="btn btn--wide">Sign in as <strong>demo admin</strong></button>
+    </form>
+    <form method="post" action="/login">
+      <input type="hidden" name="demo" value="demo_resident">
+      <button type="submit" class="btn btn--wide">Sign in as <strong>demo resident</strong></button>
+    </form>
+    <form method="post" action="/login">
+      <input type="hidden" name="demo" value="demo_owner">
+      <button type="submit" class="btn btn--wide">Sign in as <strong>demo business owner</strong></button>
+    </form>
+  </div>
+  <p class="muted">New here? <a href="/signup">Sign up as a resident</a> — the real door neighbours use.</p>
+  {% if error %}<p class="flash flash--error">{{ error }}</p>{% endif %}
+</section>
+{% endblock %}

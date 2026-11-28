@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Events · Fergie{% endblock %}
+{% block content %}
+<section>
+  <h1>Events</h1>
+  <p class="lede">Next {{ days }} days in Fergie.</p>
+</section>
+<section>
+  {% if events %}
+  <ul class="stack-list event-list">
+    {% for e, mod in moderation %}
+    <li>
+      <p><a href="/events/{{ e.id }}">{{ e.title }}</a>
+        {% if e.is_free %}<span class="badge badge--free">free</span>{% endif %}
+        {% if mod %}<span class="badge badge--pending">mod: {{ mod }}</span>{% endif %}</p>
+      <p class="muted">{{ e.starts_dt.strftime('%a %b %d, %I:%M %p') }}{% if e.ends_dt %} – {{ e.ends_dt.strftime('%I:%M %p') }}{% endif %}
+        {% if e.venue_name %}· {{ e.venue_name }}{% elif e.location_text %}· {{ e.location_text }}{% endif %}</p>
+      {% if e.description %}<p>{{ e.description|truncate(160) }}</p>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty-state"><p>Nothing scheduled in the next {{ days }} days.</p><p><a class="btn" href="/events?days=30">Look 30 days out</a></p></div>
+  {% endif %}
+</section>
+{% endblock %}

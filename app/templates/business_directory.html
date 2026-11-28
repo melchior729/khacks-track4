@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Business directory · Fergie{% endblock %}
+{% block content %}
+<section>
+  <h1>Business directory</h1>
+  <form class="searchbox" action="/business" method="get" role="search">
+    <label class="visually_hidden" for="dir-q">Search businesses</label>
+    <input id="dir-q" type="search" name="q" value="{{ q or '' }}" placeholder="Name, trade or street">
+    {% if cat %}<input type="hidden" name="cat" value="{{ cat }}">{% endif %}
+    <button type="submit">Search</button>
+  </form>
+
+  <nav class="quick-cats" aria-label="Filter by category">
+    <ul>
+      <li><a href="/business" {% if not cat %}aria-current="page"{% endif %}>All ({{ total }})</a></li>
+      {% for c in categories %}
+      <li><a href="/business?cat={{ c.id }}" {% if cat == c.id %}aria-current="page"{% endif %}>{{ c.name }}</a></li>
+      {% endfor %}
+    </ul>
+  </nav>
+</section>
+
+{% if active_cat %}<p class="lede">Showing <strong>{{ active_cat.name }}</strong>.</p>{% endif %}
+
+<section>
+  {% if businesses %}
+  <ul class="card-list directory">
+    {% for b in businesses %}
+    <li>
+      <a class="dir-link" href="/business/{{ b.id }}">{{ b.name }}</a>
+      {% if b.subcategory %} <span class="muted">· {{ b.subcategory }}</span>{% endif %}
+      {% if b.status == 'open' and b.open_now.open %}
+        <span class="badge badge--open">Open now</span>
+      {% elif b.status == 'open' and b.open_now.open == false %}
+        <span class="badge badge--closed">Closed now</span>
+      {% endif %}
+      {% if b.address.street %}<p class="muted">{{ b.address.street }}</p>{% endif %}
+      {% if b.description %}<p>{{ b.description|truncate(140) }}</p>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty-state">
+    <p>No businesses match that filter.</p>
+    <p><a class="btn" href="/business">Clear filters</a></p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

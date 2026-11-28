@@ -1,0 +1,209 @@
+{% extends "base.html" %}
+{% block title %}{{ b.name }} · Fergie{% endblock %}
+{% block content %}
+<article class="business-page">
+  <header class="business-page__head">
+    <p class="kicker">{{ b.category|replace('-',' ') }}{% if b.subcategory %} · {{ b.subcategory }}{% endif %}</p>
+    <h1>{{ b.name }}</h1>
+    {% if b.open_now.open is none %}
+      <p class="open-line open-unknown">{{ b.open_now.status_line }}</p>
+    {% elif b.open_now %}
+      <p class="open-line open-yes"><strong>Open now</strong> — {{ b.open_now.status_line }}</p>
+    {% else %}
+      <p class="open-line open-no">Closed now — {{ b.open_now.status_line }}</p>
+    {% endif %}
+    {% if b.description %}<p class="lede">{{ b.description }}</p>{% endif %}
+  </header>
+
+  <section class="contact-details" aria-label="Contact and visit">
+    <h2>Find them</h2>
+    <ul class="stack-list">
+      {% if b.address %}
+      <li>
+        {{ b.address.street }}, {{ b.address.town }}, {{ b.address.province }}
+        {% if b.map_link %}· <a href="{{ b.map_link }}" target="_blank" rel="noopener">Map</a>{% endif %}
+      </li>
+      {% endif %}
+      {% if b.phone %}
+      <li><a href="tel:{{ b.phone|replace(' ', '') }}" class="contact-beacon" data-beacon="contact_click" data-business="{{ b.id }}">{{ b.phone }}</a> <span class="muted·  (phone) () }}">— phone</span></li>
+      {% endif %}
+      {% if b.website %}
+      <li><a href="{{ b.website }}" target="_blank" rel="noopener" class="contact-beacon" data-beacon="contact_click" data-business="{{ b.id }}">{{ b.website }}</a> <span class="muted">— website</span></li>
+      {% endif %}
+      {% if b.booking_url %}
+      <li><a href="{{ b.booking_url }}" target="_blank" rel="noopener" class="contact-beacon" data-beacon="contact_click" data-business="{{ b.id }}">Book online</a></li>
+      {% endif %}
+      {% if b.social %}
+        {% for name, link in b.social.items() %}
+        <li><a href="{{ link }}" target="_blank" rel="noopener" class="contact-beacon" data-beacon="contact_click" data-business="{{ b.id }}">{{ name|capitalize }}</a></li>
+        {% endfor %}
+      {% endif %}
+      {% if not (b.address or b.phone or b.website or b.booking_url or b.social) %}
+        <li class="muted">No contact details listed yet.</li>
+      {% endif %}
+    </ul>
+
+    {% if b.deals %}
+    <div class="deals">
+      <h3>Deals</h3>
+      <ul>
+        {% for d in b.deals %}
+        <li>{{ d.text }}
+          {% if d.url %}<a href="{{ d.url }}" target="_blank" rel="noopener" class="contact-beacon" data-beacon="contact_click" data-business="{{ b.id }}">details</a>{% endif %}
+          <span class="muted">{{ d.starts }} → {{ d.ends }}</span></li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="hours" aria-label="Hours">
+    <h2>Hours</h2>
+    {% if b.hours_week %}
+    <table class="hours-table">
+      <tbody>
+        {% for row in b.hours_week %}
+        <tr class="{% if row.is_today %}hours-today{% endif %}">
+          <th scope="row">{{ row.display }}</th>
+          {% if row.closed %}
+          <td>Closed{% if row.exception_note %} ({{ row.exception_note }}){% endif %}</td>
+          {% else %}
+          <td>
+            {% for span in row.spans %}
+              {{ span[0] }}–{{ span[1] }}{% if not loop.last %}, {% endif %}
+            {% endfor %}
+            {% if row.exception_note %} <span class="muted">({{ row.exception_note }})</span>{% endif %}
+          </td>
+          {% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No weekly hours published{% if b.seasonal %} — open {{ b.seasonal.open_from }} to {{ b.seasonal.open_to }} each year{% endif %}.</p>
+    {% endif %}
+    {% if b.seasonal %}
+    <p class="muted">Seasonal: open {{ b.seasonal.open_from }} through {{ b.seasonal.open_to }}.</p>
+    {% endif %}
+    {% if b.hours_note %}<p class="muted">{{ b.hours_note }}</p>{% endif %}
+
+    {% set hprov = [] %}
+    {% for p in b.provenance if p.field == 'hours' %}{% set _ = hprov.append(p) %}{% endfor %}
+    {% if hprov %}
+    <p class="provenance">Hours source: {{ hprov[0].source }} · as of <time datetime="{{ hprov[0].as_of }}">{{ hprov[0].as_of }}</time></p>
+    {% endif %}
+  </section>
+
+  <section class="attributes" aria-label="Access and attributes">
+    <h2>Know before you go</h2>
+    {% if b.attributes %}
+    <table class="attr-table">
+      <tbody>
+        {% for key, val in b.attributes.items() %}
+          {% if key not in ('attributes_as_of', 'attributes_source') and not val is mapping %}
+          <tr><th scope="row">{{ key|replace('_',' ') }}</th><td>{{ val }}</td></tr>
+          {% endif %}
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if b.attributes.attributes_as_of %}
+    <p class="provenance">Attributes as of <time datetime="{{ b.attributes.attributes_as_of }}">{{ b.attributes.attributes_as_of }}</time>
+      {% if b.attributes.attributes_source %}· {{ b.attributes.attributes_source }}{% endif %}</p>
+    {% endif %}
+    {% else %}<p class="muted">No attributes listed.</p>{% endif %}
+  </section>
+
+  {% if b.owner_content and b.owner_content.text %}
+  <section class="owner-words" aria-label="In the owner's words">
+    <h2>In their own words</h2>
+    {% if b.owner_content.edited %}
+    <p class="provenance">Edited {{ b.owner_content.edited }}{% if b.owner_content.edited_by %} · by {{ b.owner_content.edited_by }}{% endif %}</p>
+    {% endif %}
+    <blockquote>{{ b.owner_content.text }}</blockquote>
+  </section>
+  {% endif %}
+
+  {% if b.updates %}
+  <section class="biz-updates" aria-label="Updates">
+    <h2>Updates</h2>
+    <ul class="stack-list">
+      {% for u in b.updates %}
+      <li>{{ u.text }} <span class="muted·">{{ u.created }}</span></li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if b.shoutouts %}
+  <section class="shoutouts" aria-label="What neighbours say">
+    <h2>Neighbours say</h2>
+    <ul class="stack-list">
+      {% for s in b.shoutouts %}
+      <li>“{{ s.text }}” <span class="muted">— {{ s.created }}</span></li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  <section class="claim-zone" aria-label="Claim and edit">
+    <h2>Claim this page</h2>
+    <p class="muted">Claim status: {{ b.claim_status }}</p>
+
+    {% if b.viewer_is_verified_owner %}
+      <form method="post" action="/edit/{{ b.id }}" class="edit-form">
+        <p><strong>You're the verified owner</strong> — your edits apply live, with your name on the provenance line.</p>
+        <label for="ef-desc">Description</label>
+        <textarea id="ef-desc" name="field_description" rows="3">{{ b.description }}</textarea>
+        <label for="ef-phone">Phone</label>
+        <input id="ef-phone" name="field_phone" value="{{ b.phone or '' }}">
+        <label for="ef-own">Your words on the page</label>
+        <textarea id="ef-own" name="new_value_owner_content.text" rows="3">{{ b.owner_content.text if b.owner_content else '' }}</textarea>
+        <button type="submit">Save live</button>
+      </form>
+    {% elif b.can_suggest_edit %}
+      <details class="suggest-edit">
+        <summary>Suggest an edit</summary>
+        <form method="post" action="/edit/{{ b.id }}">
+          <input type="hidden" name="field" value="description">
+          <label for="space-desc">What should the description say?</label>
+          <textarea id="spu-desc" name="new_value" rows="3">{{ b.description or '' }}</textarea>
+          <label for="se-note">Anything the admins should know</label>
+          <input id="se-note" name="note">
+          <button type="submit">Send suggestion</button>
+        </form>
+      </details>
+    {% elif g.user is none and b.claim_status == 'unclaimed' %}
+      <p class="muted">Run this business? <a href="/login">Sign in</a> to claim the page.</p>
+    {% endif %}
+
+    {% if b.can_claim %}
+      <details class="claim-form">
+        <summary>Claim this business</summary>
+        <form method="post" action="/claim/{{ b.id }}">
+          <label for="claim-note">How can an admin check it's yours? (phone, licence, anything)</label>
+          <input id="claim-note" name="note">
+          <button type="submit">Send claim</button>
+        </form>
+      </details>
+    {% elif b.claim_status == 'verified' %}
+      <p class="muted">Ownership verified — the owner can edit this page directly.</p>
+    {% endif %}
+  </section>
+
+  <section class="provenance-box" aria-label="Where this page's facts come from">
+    <h2>Where this page's facts come from</h2>
+    <table class="prov-table">
+      <tbody>
+        {% for p in b.provenance %}
+        <tr>
+          <th scope="row">{{ p.field }}</th>
+          <td>{{ p.source }}</td>
+          <td>as of <time datetime="{{ p.as_of }}">{{ p.as_of }}</time>{% if p.overlay %} · <strong>edited by the owner</strong>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if b.data_note %}<p class="muted">{{ b.data_note }}</p>{% endif %}
+  </section>
+</article>
+{% endblock %}

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Error {{ code }} · Fergie{% endblock %}
+{% block content %}
+<section class="error-page">
+  <h1>{{ code }}</h1>
+  <p class="lede">{{ message }}</p>
+  <p><a class="btn" href="/">Back to the front door</a></p>
+</section>
+{% endblock %}

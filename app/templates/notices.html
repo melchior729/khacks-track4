@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Notices · Fergie{% endblock %}
+{% block content %}
+<section>
+  <h1>Town notices</h1>
+  <p class="lede">Official notices from the Town of Fergie — closures, outages, water work.</p>
+</section>
+<section>
+  {% if notices %}
+  <ul class="stack-list notice-list">
+    {% for n in notices %}
+    <li>
+      <p><span class="badge badge--{{ n.severity }}">{{ n.kind|replace('_',' ') }}</span>
+        {% if n.street %}<strong>{{ n.street }}</strong>{% endif %}
+        {% if n.neighbourhood %}<span class="muted">· {{ n.neighbourhood|replace('-',' ') }}</span>{% endif %}</p>
+      <p>{{ n.text }}</p>
+      <p class="muted">Issued {{ n.issued }}
+        {% if n.resolved %}· resolved {{ n.resolved }}{% elif n.expires %}· expected clear by {{ n.expires }}{% endif %}
+        · {{ n.source }}</p>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty-state"><p>No notices on file.</p></div>
+  {% endif %}
+</section>
+{% endblock %}

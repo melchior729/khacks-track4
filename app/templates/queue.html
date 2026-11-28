@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Review queue · Admin · Fergie{% endblock %}
+{% block content %}
+<section>
+  <h1>Review queue</h1>
+  <p class="lede">Nothing goes public until an admin — you — approve it here.</p>
+</section>
+
+<section aria-label="Pending items">
+  {% if items %}
+  <ul class="stack-list queue-list">
+    {% for it in items %}
+    <li class="queue-item queue-item--{{ it.kind }}">
+      <p><span class="badge badge--{{ it.kind }}">{{ it.kind }}</span>
+        <strong>{{ it.note }}</strong></p>
+      <p class="muted">
+        submitted by {{ it.submitted_by_name }} ({{ it.submitted_by }}) · {{ it.created_at }}
+        {% if it.business_name %} · <a href="/business/{{ it.business_id }}">{{ it.business_name }}</a>{% endif %}
+        {% if it.kind in ('post', 'reply') and it.post %} · <a href="/board/{{ it.target_id }}">view post</a>{% endif %}
+      </p>
+      {% if it.kind == 'edit' and it.payload and it.payload.fields %}
+      <p class="mono">proposed: {% for f, v in it.payload.fields.items() %}{{ f }} = “{{ v|truncate(80) }}”{% if not loop.last %}, {% endif %}{% endfor %}</p>
+      {% endif %}
+      {% if it.kind == 'post' and it.post and it.post.status != 'approved' %}
+      <p class="muted">post status: {{ it.post.status }}</p>
+      {% endif %}
+      <form method="post" action="/queue/{{ it.id }}/approve" class="queue-actions">
+        <button type="submit" class="btn btn--approve">Approve</button>
+      </form>
+      <form method="post" action="/queue/{{ it.id }}/reject" class="queue-actions">
+        <button type="submit" class="btn btn--reject">Reject</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty-state"><p>The queue is empty. Nothing waiting on you.</p><p><a class="btn" href="/admin">Admin dashboard</a></p></div>
+  {% endif %}
+</section>
+{% endblock %}

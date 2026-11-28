@@ -1,0 +1,234 @@
+/* portal_islands.js — Agent A's unobtrusive island script.
+ *
+ * Three jobs, no framework:
+ *   1. Cookie-consent banner (first visit) -> POST /api/consent, stores the
+ *      decision in a cb_consent cookie (6-month window, server-set) and
+ *      localStorage so the banner knows to stay hidden.
+ *   2. Copy-link buttons on shareable things (board posts, business pages):
+ *      copies a clean absolute URL, no prompt() window, fires a share beacon.
+ *   3. Contact-click beacons: clicks on tel:/website/booking links (and page
+ *      views) POST /api/activity — but only when consent says yes.
+ *
+ * Beacons use navigator.sendBeacon when available; fetch keepalive otherwise;
+ * failures are swallowed silent (analytics must never break the page).
+ */
+(function () {
+  "use strict";
+
+  var CONSENT_COOKIE = "cb_consent";
+  var VISITOR_COOKIE = "cb_visit";
+  var CONSENT_LS = "fergie.consent"; // mirror of the cookie for banner logic
+
+  // -- tiny helpers -------------------------------------------------------
+
+  function getCookie(name) {
+    var parts = document.cookie ? document.cookie.split(";") : [];
+    for (var i = 0; i < parts.length; i++) {
+      var kv = parts[i].trim();
+      var eq = kv.indexOf("=");
+      if (eq > -1 && kv.slice(0, eq) === name) {
+        return decodeURIComponent(kv.slice(eq + 1));
+      }
+    }
+    return null;
+  }
+
+  function setCookie(name, value, days) {
+    var maxAge = Math.round(days * 24 * 60 * 60);
+    document.cookie =
+      name + "=" + encodeURIComponent(value) +
+      "; max-age=" + maxAge + "; path=/; SameSite=Lax";
+  }
+
+  function visitorId() {
+    var vid = getCookie(VISITOR_COOKIE) || null;
+    if (!vid) {
+      try {
+        vid = localStorage.getItem(VISITOR_COOKIE) || null;
+      } catch (e) { /* private mode */ }
+    }
+    if (!vid) {
+      vid = "v_" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+      setCookie(VISITOR_COOKIE, vid, 182);
+      try {
+        localStorage.setItem(VISITOR_COOKIE, vid);
+      } catch (e) { /* private mode */ }
+    }
+    return vid;
+  }
+
+  function consentAllowed() {
+    if (getCookie(CONSENT_COOKIE) === "granted") return true;
+    try {
+      return localStorage.getItem(CONSENT_LS) === "granted";
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function beacon(url, payload) {
+    if (!consentAllowed()) return; // consent gate: no log without a yes
+    payload.visitor_id = visitorId();
+    var body = JSON.stringify(payload);
+    try {
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon(url, new Blob([body], { type: "application/json" }));
+        return;
+      }
+    } catch (e) { /* fall through to fetch */ }
+    try {
+      fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: body,
+        keepalive: true,
+      });
+    } catch (e) { /* analytics must never break the page */ }
+  }
+
+  // -- 1. consent banner ---------------------------------------------------
+
+  function buildBanner() {
+    var banner = document.createElement("div");
+    banner.className = "consent-banner";
+    banner.setAttribute("role", "dialog");
+    banner.setAttribute("aria-label", "Cookie consent");
+    banner.innerHTML =
+      '<p class="consent-banner__text">' +
+      "We count what the town looks for — searches, page views, contact clicks — " +
+      "to make this portal better and to give businesses honest group numbers. " +
+      "No ads, no profiles, and <a href=\"/privacy\">what we log is written down here</a>." +
+      "</p>" +
+      '<p class="consent-banner__actions">' +
+      '<button type="button" class="btn consent-accept">That's fine</button> ' +
+      '<button type="button" class="btn consent-decline">No thanks</button>' +
+      "</p>";
+    return banner;
+  }
+
+  function showBannerIfNeeded() {
+    var decided =
+      getCookie(CONSENT_COOKIE) === "granted" ||
+      getCookie(CONSENT_COOKIE) === "denied";
+    var ls = null;
+    try {
+      ls = localStorage.getItem(CONSENT_LS);
+    } catch (e) { /* ignore */ }
+    if (decided || ls === "granted" || ls === "denied") return;
+
+    var banner = buildBanner();
+    document.body.appendChild(banner);
+
+    function decide(accepted) {
+      setCookie(CONSENT_COOKIE, accepted ? "granted" : "denied", 182); // ~6 months
+      try {
+        localStorage.setItem(CONSENT_LS, accepted ? "granted" : "denied");
+      } catch (e) { /* ignore */ }
+      banner.remove();
+      // Server records the decision + sets the canonical cookie (6-month max).
+      try {
+        fetch("/api/consent", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ accepted: accepted, visitor_id: visitorId() }),
+          keepalive: true,
+        });
+      } catch (e) { /* ignore */ }
+    }
+
+    banner.querySelector(".consent-accept").addEventListener("click", function () {
+      decide(true);
+    });
+    banner.querySelector(".consent-decline").addEventListener("click", function () {
+      decide(false);
+    });
+  }
+
+  // -- 2. copy-link buttons -------------------------------------------------
+
+  function absoluteUrl(path) {
+    if (path && path.indexOf("http") === 0) return path;
+    return window.location.origin + (path || window.location.pathname);
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text);
+    }
+    // Fallback for older browsers: hidden textarea + execCommand.
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand("copy");
+    } catch (e) { /* ignore */ }
+    ta.remove();
+    return Promise.resolve();
+  }
+
+  function wireCopyButtons() {
+    var buttons = document.querySelectorAll(".copy-link[data-copy]");
+    Array.prototype.forEach.call(buttons, function (btn) {
+      btn.addEventListener("click", function (ev) {
+        ev.preventDefault();
+        var url = absoluteUrl(btn.getAttribute("data-copy"));
+        copyText(url).then(function () {
+          var original = btn.textContent;
+          btn.textContent = "Copied!";
+          setTimeout(function () { btn.textContent = original; }, 1600);
+        });
+        var postId = btn.closest("[data-post-id]");
+        beacon("/api/activity", {
+          event_type: "share",
+          action: "copy_link",
+          path: btn.getAttribute("data-copy"),
+          business_id: postId && postId.getAttribute("data-business-id") || undefined,
+        });
+      });
+    });
+  }
+
+  // -- 3. beacons: page views + contact clicks ------------------------------
+
+  function wireContactBeacons() {
+    var links = document.querySelectorAll("a.contact-beacon");
+    Array.prototype.forEach.call(links, function (link) {
+      link.addEventListener("click", function () {
+        beacon("/api/activity", {
+          event_type: "contact_click",
+          action: link.getAttribute("data-beacon") || "contact_click",
+          business_id: link.getAttribute("data-business") || undefined,
+          path: window.location.pathname,
+        });
+      });
+    });
+  }
+
+  function pageViewBeacon() {
+    if (window.location.pathname === "/health") return;
+    var businessEl = document.querySelector("[data-business-id]");
+    beacon("/api/activity", {
+      event_type: "page_view",
+      path: window.location.pathname,
+      business_id: businessEl ? businessEl.getAttribute("data-business-id") : undefined,
+    });
+  }
+
+  // -- boot ------------------------------------------------------------------
+
+  function boot() {
+    showBannerIfNeeded();
+    wireCopyButtons();
+    wireContactBeacons();
+    pageViewBeacon();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot);
+  } else {
+    boot();
+  }
+})();

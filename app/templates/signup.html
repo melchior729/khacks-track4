@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Sign up · Fergie{% endblock %}
+{% block content %}
+<section class="auth-page">
+  <h1>Sign up</h1>
+  <p class="lede">Make yourself a resident account. No password — this demo stores only what it needs.</p>
+  {% if error %}<p class="flash flash--error">{{ error }}</p>{% endif %}
+  <form method="post" action="/signup">
+    <label for="su-name">Display name</label>
+    <input id="su-name" name="display_name" required maxlength="60">
+    <label for="su-email">Email <span class="muted">(optional)</span></label>
+    <input id="su-email" name="email" type="email">
+    <label for="su-neigh">Neighbourhood <span class="muted">(optional)</span></label>
+    <select id="su-neigh" name="neighbourhood">
+      <option value="">—</option>
+      {% for n in ['downtown','mill-flats','north-ward','bardsley-corners','orchard-hill','rural'] %}
+      <option value="{{ n }}">{{ n|replace('-',' ') }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit">Sign up</button>
+  </form>
+</section>
+{% endblock %}

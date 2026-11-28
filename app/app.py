@@ -1,0 +1,966 @@
+"""The Fergie town portal: a Flask SSR app with a small JSON API.
+
+Routes follow the team contract in app/CONTRACT.md. Runtime state lives in
+the SQLite store owned by app/db.py. Seed data is loaded read-only at
+startup and every surfaced business fact carries provenance (source + as_of).
+
+Role checks are enforced server-side via decorators; hiding links in the UI
+is never sufficient.
+"""
+from __future__ import annotations
+
+import json
+import os
+from datetime import date
+
+from flask import (
+    Flask,
+    Response,
+    abort,
+    flash,
+    g,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    url_for,
+)
+import itsdangerous
+
+from app.db import Town, now_iso, today_iso, parse_seed_ts
+import app.search as search_mod
+
+# ---------------------------------------------------------------------------
+# App + config (no secrets in the repo: FERGIE_SECRET env, dev fallback)
+# ---------------------------------------------------------------------------
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SECRET_FALLBACK = "fergie-dev-secret-not-for-prod"
+
+app = Flask(__name__)
+app.config["SECRET_KEY"] = os.environ.get("FERGIE_SECRET") or SECRET_FALLBACK
+app.config["MAX_CONTENT_LENGTH"] = 1 * 1024 * 1024  # 1 MB posts max
+
+DATA_DIR = os.path.join(BASE_DIR, "data")
+MANIFEST_PATH = os.path.join(DATA_DIR, "manifest.json")
+
+town = Town()
+
+# The demo board kinds the post form offers (from the seed's own kinds).
+BOARD_KINDS = [
+    ("general", "General message"),
+    ("lost_found", "Lost & found"),
+    ("road_closure", "Road closure"),
+    ("event", "Event notice"),
+    ("help_offered", "Help offered"),
+    ("looking_for", "Looking for"),
+]
+
+# Editable business facts (the field -> editable path map for /edit/<bid>.
+EDITABLE_FIELDS = [
+    ("description", "Description"),
+    ("phone", "Phone"),
+    ("website", "Website"),
+    ("owner_content.text", "Your own words on the page"),
+    ("hours_note", "Hours note"),
+]
+
+PRICE_LEVELS = ["$", "$$", "$$$", "$$$$"]
+
+
+def _manifest_json() -> dict:
+    with open(MANIFEST_PATH, "r", encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def _consent_decision() -> str:
+    """'accepted' | 'declined' | None-pending ('unset') from cb_consent."""
+    raw = request.cookies.get("cb_consent")
+    if raw == "granted":
+        return "accepted"
+    if raw == "denied":
+        return "declined"
+    return "unset"
+
+
+def _consent_ok() -> bool:
+    """True when the current visitor consented to activity logging."""
+    return _consent_decision() == "accepted"
+
+
+# ---------------------------------------------------------------------------
+# Sessions (itsdangerous-signed cookies), demo logins, role gating
+# ---------------------------------------------------------------------------
+
+SIGNER = itsdangerous.URLSafeSerializer(app.config["SECRET_KEY"], salt="fergie-session")
+
+
+def _make_session_token(user: dict) -> str:
+    return SIGNER.dumps({"uid": user["id"], "t": today_iso()})
+
+
+def _read_session_token(token: str):
+    try:
+        data = SIGNER.loads(token, max_age=60 * 60 * 24 * 14)
+    except Exception:
+        return None
+    if not isinstance(data, dict) or "uid" not in data:
+        return None
+    return town.lookup_user(data["uid"])
+
+
+DEMO_LOGIN_MAP = {
+    "demo_admin": "u_demo_admin",
+    "demo_resident": "u_demo_resident",
+    "demo_owner": "u_demo_owner",
+}
+
+
+@app.before_request
+def load_session_user() -> None:
+    g.user = None
+    token = request.cookies.get(SESSION_COOKIE_NAME)
+    if token:
+        g.user = _read_session_token(token)
+
+
+SESSION_COOKIE_NAME = "session_token"
+
+
+def current_roles() -> list[str]:
+    return list((g.user or {}).get("roles") or [])
+
+
+def has_role(role: str) -> bool:
+    return role in current_roles()
+
+
+def role_ok(roles: str | list[str]) -> bool:
+    """Visitor role is implicit; anything beyond needs the real role."""
+    have = set(current_roles())
+    want = [roles] if isinstance(roles, str) else roles
+    return all(r in have for r in want)
+
+
+def require_role(roles: str | list[str]):
+    """Server-side gate: reject without the role, before any work happens."""
+
+    def decorator(fn):
+        from functools import wraps
+
+        @wraps(fn)
+        def wrapper(*args, **kwargs):
+            if not role_ok(roles):
+                flash("Sign in with the right role to do that.", "error")
+                next_url = request.full_path if request.query_string else request.path
+                return redirect(url_for("login", next=next_url))
+            return fn(*args, **kwargs)
+
+        return wrapper
+
+    return decorator
+
+
+def api_require_role(roles: str | list[str]):
+    """Same gate for /api/ endpoints (JSON errors, not redirects)."""
+
+    def decorator(fn):
+        from functools import wraps
+
+        @wraps(fn)
+        def wrapper(*args, **kwargs):
+            if not role_ok(roles):
+                return jsonify({"ok": False, "error": "forbidden"}), 403
+            return fn(*args, **kwargs)
+
+        return wrapper
+
+    return decorator
+
+
+# ---------------------------------------------------------------------------
+# Consent-gated logging helpers
+# ---------------------------------------------------------------------------
+
+
+def log_activity_now(event_type: str, **fields) -> None:
+    """Log an activity row only when the current visitor consented."""
+    if _consent_ok():
+        town.log_activity(
+            event_type,
+            visitor_id=request.cookies.get("cb_visit") or None,
+            user_id=(g.user or {}).get("id"),
+            **fields,
+        )
+
+
+def log_search_now(query: str, results_count: int) -> None:
+    if _consent_ok():
+        town.log_search(
+            query,
+            visitor_id=request.cookies.get("cb_visit") or None,
+            user_id=(g.user or {}).get("id"),
+            results_count=results_count,
+        )
+
+
+# ---------------------------------------------------------------------------
+# Front door / shared page data
+# ---------------------------------------------------------------------------
+
+
+def _events_webcontext(events: list[dict]) -> list[dict]:
+    out = []
+    for e in events:
+        try:
+            s = parse_seed_ts(e["starts"])
+            en = parse_seed_ts(e["ends"]) if e.get("ends") else None
+        except (ValueError, KeyError, TypeError):
+            continue
+        venue_name = None
+        venue = e.get("venue") or {}
+        if venue.get("id"):
+            if venue.get("kind") == "place":
+                place = next((p for p in town.town.get("places", []) if p.get("id") == venue["id"]), None)
+                venue_name = place.get("name") if place else None
+            elif venue.get("kind") == "business":
+                business = town.businesses.get(venue["id"])
+                venue_name = business.get("name") if business else None
+        out.append(
+            {
+                **e,
+                "starts_dt": s,
+                "ends_dt": en,
+                "venue_name": venue_name,
+                "venue_is_business": (venue.get("kind") == "business"),
+                "organizer_name": _resolve_ref(e.get("organizer")),
+                "organizer_is_business": (e.get("organizer") or {}).get("kind") == "business",
+            }
+        )
+    return out
+
+
+def _resolve_ref(ref) -> str | None:
+    """{kind: business|place, id: ...} -> a display name, or the raw text."""
+    if not ref:
+        return None
+    if isinstance(ref, dict):
+        rid = ref.get("id")
+        if ref.get("kind") == "business" and rid in town.businesses:
+            return town.businesses[rid]["name"]
+        if ref.get("kind") == "place":
+            place = next((p for p in town.town.get("places", []) if p.get("id") == rid), None)
+            if place:
+                return place["name"]
+        return rid
+    return ref
+
+
+@app.get("/")
+def home():
+    q = (request.args.get("q") or "").strip()
+    approved = town.approved_posts()
+    highlights = approved[:3]
+    latest = town.latest_notices(3)
+    seo_lint_ok = True
+    return render_template(
+        "index.html",
+        q=q,
+        categories=town.categories,
+        notices=latest,
+        events=_events_webcontext(town.upcoming_events(7))[:6],
+        board=highlights,
+        town_name=town.town.get("name", "Fergie"),
+        town_tagline=town.town.get("summary"),
+    )
+
+
+@app.get("/login")
+def login():
+    if g.user:
+        return redirect(url_for("home"))
+    return render_template("login.html")
+
+
+@app.post("/login")
+def login_post():
+    demo = request.form.get("demo", "")
+    uid = DEMO_LOGIN_MAP.get(demo)
+    if uid:
+        user = town.lookup_user(uid)
+        # Only the seed demo accounts may be signed in; runtime users can't
+        # be one-click demo-logins.
+        if user and user.get("is_demo"):
+            token = _make_session_token(user)
+            resp = redirect(request.args.get("next") or url_for("home"))
+            resp.set_cookie(
+                SESSION_COOKIE_NAME,
+                token,
+                max_age=60 * 60 * 24 * 14,
+                httponly=True,
+                samesite="Lax",
+            )
+            log_activity_now("login", action=demo)
+            return resp
+    return render_template("login.html", error="Unknown demo account."), 400
+
+
+@app.post("/logout")
+def logout():
+    resp = redirect(url_for("home"))
+    resp.delete_cookie(SESSION_COOKIE_NAME)
+    flash("Signed out.", "ok")
+    return resp
+
+
+@app.get("/me")
+def me():
+    if not g.user:
+        return jsonify({"ok": True, "data": {"user": None}})
+    return jsonify(
+        {
+            "ok": True,
+            "data": {
+                "user_id": g.user["id"],
+                "display_name": g.user["display_name"],
+                "roles": g.user.get("roles") or [],
+            },
+        }
+    )
+
+
+# --- signup -----------------------------------------------------------------
+
+
+@app.get("/signup")
+def signup():
+    if g.user:
+        return redirect(url_for("home"))
+    return render_template("signup.html")
+
+
+@app.post("/signup")
+def signup_post():
+    display_name = (request.form.get("display_name") or "").strip()
+    email = (request.form.get("email") or "").strip()
+    neighbourhood = (request.form.get("neighbourhood") or "").strip() or None
+
+    if not display_name:
+        return render_template("signup.html", error="Pick a display name to sign up."), 400
+
+    uid = "u_" + display_name.lower().replace(" ", "-")[:24] + "-" + town.next_id("n").split("_")[1][:6]
+    user = town.signup_user(
+        uid,
+        display_name,
+        email=email,
+        neighbourhood=neighbourhood,
+        roles=["resident"],
+    )
+    token = _make_session_token(user)
+    resp = redirect(url_for("home"))
+    resp.set_cookie(SESSION_COOKIE_NAME, token, max_age=60 * 60 * 24 * 14, httponly=True, samesite="Lax")
+    flash("Welcome to the board. You're signed in as a resident.", "ok")
+    return resp
+
+
+# ---------------------------------------------------------------------------
+# Search (HTML + JSON API)
+# ---------------------------------------------------------------------------
+
+
+@app.get("/search")
+def search_page():
+    q = (request.args.get("q") or "").strip()
+    results = search_mod.search(town, q)
+    log_search_now(q, results["total"])
+    return render_template(
+        "search.html",
+        q=q,
+        results=results,
+        categories=town.categories,
+    )
+
+
+@app.get("/api/search")
+def api_search():
+    q = (request.args.get("q") or "").strip()
+    results = search_mod.search(town, q)
+    log_search_now(q, results["total"])
+    return jsonify({"ok": True, "data": results})
+
+
+# ---------------------------------------------------------------------------
+# Business directory + detail
+# ---------------------------------------------------------------------------
+
+
+@app.get("/business")
+def business_directory():
+    q = (request.args.get("q") or "").strip()
+    cat = (request.args.get("cat") or "").strip()
+    businesses = town.search_businesses(q=q, cat=cat)
+    # Decorate with open-now for the badges (computed from America/Toronto).
+    from app.db import open_now
+    for b in businesses:
+        b["open_now"] = open_now(b)
+    cats_index = town.categories_index()
+    active_cat = cats_index.get(cat) if cat else None
+    return render_template(
+        "business_directory.html",
+        q=q,
+        cat=cat,
+        active_cat=active_cat,
+        businesses=businesses,
+        categories=town.categories,
+        total=len(businesses),
+    )
+
+
+def _business_context(b: dict) -> dict:
+    """Everything the business detail template needs, computed once."""
+    from app.db import (
+        hours_week_table,
+        open_now,
+        fact_provenance_rows,
+        format_hours_span,
+    )
+
+    ov = b.get("_overlay_fields") or {}
+    claim = b.get("claim") or {}
+    viewer_is_verified_owner = bool(g.user) and town.is_verified_owner(g.user["id"], b["id"])
+    viewer_is_admin = has_role("admin")
+    viewer_is_resident = has_role("resident") or viewer_is_verified_owner
+
+    claim_status_row = None
+    if viewer_is_resident and viewer_is_admin is False and claim.get("status") == "unclaimed":
+        claim_status_row = "unclaimed"
+
+    provenance = fact_provenance_rows(b)
+    return {
+        **b,
+        "hours_week": hours_week_table(b),
+        "open_now": open_now(b),
+        "claim_status": claim.get("status") or "unclaimed",
+        "claim_owner_id": claim.get("owner_user_id"),
+        "can_claim": viewer_is_resident and claim.get("status") == "unclaimed" and not viewer_is_verified_owner,
+        "can_suggest_edit": viewer_is_resident and not viewer_is_verified_owner,
+        "viewer_is_verified_owner": viewer_is_verified_owner,
+        "viewer_is_admin": viewer_is_admin,
+        "edit_fields": EDITABLE_FIELDS,
+        "overlay_fields": ov,
+        "provenance": provenance,
+        "updates": town.updates_for(b["id"]),
+        "shoutouts": town.shoutouts_for(b["id"]),
+        "price_level_symbols": (b.get("price_level") or ""),
+        "map_link": (
+            "https://www.openstreetmap.org/?mlat={lat}&mlon={lon}#map=17/{lat}/{lon}".format(
+                lat=b["geo"]["lat"], lon=b["geo"]["lon"]
+            )
+            if b.get("geo")
+            else None
+        ),
+    }
+
+
+@app.get("/business/<business_id>")
+def business_detail(business_id: str):
+    b = town.get_business(business_id)
+    if not b:
+        abort(404)
+    ctx = _business_context(b)
+    return render_template("business_detail.html", b=ctx, categories=town.categories)
+
+
+# --------------------------- ------------------------------------------------
+# Events / notices
+# ---------------------------------------------------------------------------
+
+
+@app.get("/events")
+def events_page():
+    days = request.args.get("days", type=int) or 7
+    evs = _events_webcontext(town.upcoming_events(days if days > 0 else 7))
+    if has_role("admin"):
+        mod = [(e, (e.get("moderation_status") or "approved")) for e in evs]
+    else:
+        mod = [(e, None) for e in evs]
+    return render_template("events.html", events=evs, moderation=mod, days=days)
+
+
+@app.get("/events/<event_id>")
+def event_detail(event_id: str):
+    e = town.get_event(event_id)
+    if not e:
+        abort(404)
+    ctx = _events_webcontext([e])[0]
+    return render_template("event_detail.html", e=ctx)
+
+
+@app.get("/notices")
+def notices_page():
+    notices = town.all_notices_sorted()
+    return render_template("notices.html", notices=notices)
+
+
+# ---------------------------------------------------------------------------
+# Board (C4: post, review queue, share links)
+# ---------------------------------------------------------------------------
+
+
+@app.get("/board")
+def board_page():
+    posts = town.approved_posts()
+    mine = []
+    if g.user:
+        mine = [
+            p for p in town.posts_by_author(g.user["id"])
+            if p.get("status") != "approved"
+        ]
+    context_posts = [
+        {
+            **p,
+            "author_name": _author_name(p),
+            "kind_label": dict(BOARD_KINDS).get(p.get("kind"), p.get("kind")),
+        }
+        for p in posts[:50]
+        if p.get("status") == "approved"
+    ]
+    return render_template("board.html", posts=context_posts, mine=mine)
+
+
+def _author_name(post: dict) -> str:
+    uid = post.get("author_user_id") or post.get("posting_as")
+    user = town.lookup_user(uid) if uid else None
+    return (user or {}).get("display_name") or "A neighbour"
+
+
+@app.get("/board/<post_id>")
+def board_post_page(post_id: str):
+    post = town.get_post(post_id)
+    if not post:
+        abort(404)
+    if post.get("status") != "approved":
+        # Unapproved posts are visible only to their author and admins.
+        uid = (g.user or {}).get("id")
+        if uid != post.get("author_user_id") and not has_role("admin"):
+            abort(404)
+    replies = town.replies_for(post_id)
+    reply_by_id = {r["id"]: r for r in replies}
+    children: dict = {}
+    roots = []
+    for r in replies:
+        parent = r.get("parent_reply_id")
+        if parent and parent in reply_by_id:
+            children.setdefault(parent, []).append(r)
+        else:
+            roots.append(r)
+    mine_pending = (
+        g.user and post.get("author_user_id") == g.user["id"] and post.get("status") == "pending"
+    )
+    return render_template(
+        "board_post.html",
+        post={**post, "author_name": _author_name(post)},
+        reply_tree=roots,
+        reply_children=children,
+        reply_author={rid: _author_name(r) for rid, r in reply_by_id.items()},
+        mine_pending=mine_pending,
+    )
+
+
+@app.get("/board/post")
+@require_role("resident")
+def board_post_form():
+    return render_template("board_post_form.html", kinds=BOARD_KINDS)
+
+
+@app.post("/board/post")
+@require_role("resident")
+def board_post_submit():
+    kind = request.form.get("kind") or "general"
+    title = (request.form.get("title") or "").strip()
+    body = (request.form.get("body") or "").strip()
+    neighbourhood = (request.form.get("neighbourhood") or "").strip() or None
+
+    errors = []
+    if kind not in dict(BOARD_KINDS):
+        errors.append("Pick a valid kind.")
+    if not title:
+        errors.append("Give the post a title.")
+    if not body:
+        errors.append("Write some text for the post.")
+    if errors:
+        return render_template("board_post_form.html", kinds=BOARD_KINDS, errors=errors, form=request.form), 400
+
+    post_id = town.create_board_post(
+        author_user_id=g.user["id"],
+        kind=kind,
+        title=title[:200],
+        body=body[:2000],
+        neighbourhood=neighbourhood,
+        links=[l for l in request.form.get("links", "").split(",") if l.strip()][:3],
+    )
+    town.add_queue_item(
+        kind="post",
+        target_id=post_id,
+        submitted_by=g.user["id"],
+        note=f"Board post: {title[:80]}",
+        payload={"kind": kind, "title": title[:200], "body-snippet": body[:120]},
+    )
+    flash("Posted. Your post is awaiting review by a moderator.", "ok")
+    return redirect(url_for("board_page"))
+
+
+@app.post("/board/<post_id>/reply")
+@require_role("resident")
+def board_reply_submit(post_id: str):
+    post = town.get_post(post_id)
+    if not post:
+        abort(404)
+    if post.get("status") != "approved":
+        abort(400)
+    text = (request.form.get("text") or "").strip()
+    if not text:
+        flash("Write something to reply.", "error")
+        return redirect(url_for("board_post_page", post_id=post_id))
+    parent_id = request.form.get("parent_reply_id") or None
+    depth = 1
+    if parent_id:
+        parent = next((r for r in town.replies_for(post_id) if r["id"] == parent_id), None)
+        if not parent or (parent.get("depth") or 1) >= 2:
+            flash("Replies can only go two levels deep.", "error")
+            return redirect(url_for("board_post_page", post_id=post_id))
+        depth = parent["depth"] + 1
+    reply_id = town.create_reply(
+        post_id=post_id,
+        author_user_id=g.user["id"],
+        text=text[:1000],
+        parent_reply_id=parent_id,
+        depth=depth,
+    )
+    town.add_queue_item(
+        kind="reply",
+        target_id=reply_id,
+        business_id=None,
+        submitted_by=g.user["id"],
+        note=f"Reply to {post_id}",
+        payload={"post_id": post_id, "text-snippet": text[:120]},
+    )
+    flash("Reply sent. It'll appear once a moderator approves it.", "ok")
+    return redirect(url_for("board_post_page", post_id=post_id))
+
+
+# ---------------------------------------------------------------------------
+# Claim / edit / queue (C3 + C5)
+# ---------------------------------------------------------------------------
+
+
+@app.post("/claim/<business_id>")
+@require_role("resident")
+def claim_business(business_id: str):
+    business = town.get_business(business_id)
+    if not business:
+        abort(404)
+    claim = business.get("claim") or {}
+    if claim.get("status") not in (None, "unclaimed"):
+        flash("This business is already claimed.", "error")
+        return redirect(url_for("business_detail", business_id=business_id))
+    note = (request.form.get("note") or "").strip()
+    claim_id = town.create_claim(
+        business_id=business_id,
+        user_id=g.user["id"],
+        note=note[:500],
+    )
+    town.add_queue_item(
+        kind="claim",
+        target_id=claim_id,
+        business_id=business_id,
+        submitted_by=g.user["id"],
+        note=note[:200] or f"Claim of {business['name']}",
+        payload={"claim_id": claim_id},
+    )
+    flash("Claim sent. An admin will check you're the owner, then flip the verified switch.", "ok")
+    return redirect(url_for("business_detail", business_id=business_id))
+
+
+def _apply_edit_fields(business_id: str, fields: dict, user_id: str) -> list[dict]:
+    """Apply a dict of dotted-field -> value; only known, existing fields."""
+    business = town.businesses.get(business_id) or {}
+    allowed = []
+    for f in fields:
+        root = f.split(".")[0]
+        if root in {ef[0].split(".")[0] for ef in EDITABLE_FIELDS}:
+            allowed.append(f)
+    written = []
+    for f in allowed:
+        value = fields[f]
+        town.write_overlay(
+            business_id,
+            f,
+            value if isinstance(value, str) else json.dumps(value),
+            source=f"verified owner · {user_id}",
+            as_of=today_iso(),
+            updated_by=user_id,
+        )
+        written.append(f)
+    return written
+
+
+@app.post("/edit/<business_id>")
+@require_role("resident")
+def edit_business(business_id: str):
+    business = town.get_business(business_id)
+    if not business:
+        abort(404)
+
+    # Accept field/new_value pairs from the form (multiple fields allowed).
+    fields = {}
+    for key in request.form:
+        if key.startswith("field_"):
+            f = key[6:]
+            value = request.form.get(key)
+            new_value = request.form.get("new_value_" + f)
+            if f == "owner_content.text":
+                value = new_value
+            if value not in (None, ""):
+                fields[f] = value
+    if not fields:
+        f = (request.form.get("field") or "").strip()
+        v = (request.form.get("new_value") or "").strip()
+        if f and v:
+            fields[f] = v
+
+    if not fields:
+        return render_template("business_detail.html", b=_business_context(business),
+                               categories=town.categories, edit_error="Nothing to change."), 400
+
+    if town.is_verified_owner(g.user["id"], business_id):
+        # C3: a verified owner's edits to their own business go LIVE now.
+        written = _apply_edit_fields(business_id, fields, g.user["id"])
+        log_activity_now(event_type="business_edit_live", business_id=business_id)
+        flash(
+            "Saved live. Your edit is on the page with provenance: "
+            + ", ".join(written),
+            "ok",
+        )
+        return redirect(url_for("business_detail", business_id=business_id))
+
+    # Everyone else: queue a suggestion for an admin to review.
+    edit_id = town.create_suggested_edit(
+        business_id=business_id,
+        submitted_by=g.user["id"],
+        fields=fields,
+        note=(request.form.get("note") or "").strip()[:300],
+    )
+    town.add_queue_item(
+        kind="edit",
+        target_id=edit_id,
+        business_id=business_id,
+        submitted_by=g.user["id"],
+        note=(request.form.get("note") or "")[:200] or f"Suggested edit to {business['name']}",
+        payload={"edit_id": edit_id, "fields": fields},
+    )
+    flash("Edit suggested. An admin will review it before it changes the page.", "ok")
+    return redirect(url_for("business_detail", business_id=business_id))
+
+
+def _author_display(uid: str) -> str:
+    user = town.lookup_user(uid)
+    return (user or {}).get("display_name") or uid
+
+
+@app.get("/queue")
+@require_role("admin")
+def queue_page():
+    items = town.pending_queue_items()
+    decorated = []
+    for it in items:
+        decorated.append(
+            {
+                **it,
+                "submitted_by_name": _author_display(it.get("submitted_by") or ""),
+                "business_name": (town.businesses.get(it.get("business_id")) or {}).get("name"),
+                "post": town.get_post(it.get("target_id") or "") if it.get("kind") in ("post", "reply") else None,
+                "user_from_token": None,
+            }
+        )
+    return render_template("queue.html", items=decorated)
+
+
+@app.post("/queue/<queue_id>/<decision>")
+@require_role("admin")
+def queue_decide(queue_id: str, decision: str):
+    if decision not in ("approve", "reject"):
+        abort(400)
+    item = town.get_queue_item(queue_id)
+    if not item:
+        abort(404)
+    status = "approved" if decision == "approve" else "rejected"
+    updated = town.resolve_queue_item(queue_id, status, g.user["id"])
+    if not updated:
+        flash("That item isn't pending anymore.", "error")
+        return redirect(url_for("queue_page"))
+    _apply_queue_decision(updated, status, g.user["id"])
+    flash(f"{updated['kind'].capitalize()} {decision}d.", "ok")
+    return redirect(url_for("queue_page"))
+
+
+def _apply_queue_decision(item: dict, status: str, reviewer_id: str) -> None:
+    """Side effects when the admin approves or rejects a queue item."""
+    kind = item.get("kind")
+    target = item.get("target_id")
+    if kind == "post":
+        town.set_post_status(target, status, reviewer_id)
+    elif kind == "reply":
+        with town._lock:
+            town._dbh.execute(
+                "UPDATE replies SET status = ?, reviewed_by = ? WHERE reply_id = ?",
+                (status if status == "approved" else "removed", reviewer_id, target),
+            )
+            town._dbh.commit()
+    elif kind == "claim" and status == "approved":
+        town.set_verified_owner(item.get("business_id"), item.get("submitted_by"))
+        with town._lock:
+            town._dbh.execute(
+                "UPDATE claims SET status='approved', reviewed_by=? WHERE user_id=? AND business_id=?",
+                (reviewer_id, item.get("submitted_by"), item.get("business_id")),
+            )
+            town._dbh.commit()
+    elif kind == "edit" and status == "approved":
+        fields = (item.get("payload") or {}).get("fields") or {}
+        _apply_edit_fields(item.get("business_id"), fields, item.get("submitted_by") or reviewer_id)
+    # claim rejection / edit rejection: nothing to do beyond the queue mark
+
+
+@app.get("/admin")
+@require_role("admin")
+def admin_stub():
+    # Module D replaces the contents of dashboard_admin.html.
+    return render_template("dashboard_admin.html")
+
+
+@app.get("/dashboard/owner/<business_id>")
+@require_role("resident")
+def owner_dashboard_stub(business_id: str):
+    business = town.get_business(business_id)
+    if not business:
+        abort(404)
+    if not town.is_verified_owner(g.user["id"], business_id):
+        flash("You're not the verified owner of that business.", "error")
+        return redirect(url_for("business_detail", business_id=business_id))
+    return render_template("dashboard_owner.html", business_id=business_id, business_name=business["name"])
+
+
+# ---------------------------------------------------------------------------
+# Privacy / health / data manifest
+# ---------------------------------------------------------------------------
+
+
+@app.get("/privacy")
+def privacy():
+    return render_template("privacy.html", manifest=_manifest_json())
+
+
+@app.get("/health")
+def health():
+    return jsonify({"status": "ok"})
+
+
+@app.get("/data/manifest")
+def data_manifest():
+    return app.response_class(
+        json.dumps(_manifest_json(), indent=2, ensure_ascii=False) + "\n",
+        mimetype="application/json",
+    )
+
+
+# ---------------------------------------------------------------------------
+# JSON API: consent + activity
+# ---------------------------------------------------------------------------
+
+
+@app.post("/api/consent")
+def api_consent():
+    body = request.get_json(silent=True) or {}
+    accepted = body.get("accepted")
+    if not isinstance(accepted, bool):
+        return jsonify({"ok": False, "error": "accepted must be true or false"}), 400
+    visitor_id = body.get("visitor_id")
+    if visitor_id is not None and not isinstance(visitor_id, str):
+        return jsonify({"ok": False, "error": "visitor_id must be a string"}), 400
+    decision = "accepted" if accepted else "declined"
+    town.log_consent(accepted=accepted, visitor_id=visitor_id, decision=decision)
+    resp = jsonify({"ok": True, "data": {"decision": decision}})
+    resp.set_cookie(
+        "cb_consent",
+        "granted" if accepted else "denied",
+        max_age=15778476,  # six months, rolling
+        httponly=False,    # read by the island JS
+        samesite="Lax",
+    )
+    session_cookie = request.cookies.get("cb_visit")
+    if not session_cookie and visitor_id:
+        resp.set_cookie("cb_visit", visitor_id, max_age=15778476, httponly=False, samesite="Lax")
+    return resp
+
+
+@app.post("/api/activity")
+def api_activity():
+    body = request.get_json(silent=True) or {}
+    event_type = body.get("event_type")
+    if event_type not in ("page_view", "contact_click", "share"):
+        return jsonify({"ok": False, "error": "unknown event_type"}), 400
+    visitor_id = body.get("visitor_id") or request.cookies.get("cb_visit")
+    if visitor_id is not None and not isinstance(visitor_id, str):
+        return jsonify({"ok": False, "error": "visitor_id must be a string"}), 400
+    if _consent_ok():
+        town.log_activity(
+            event_type,
+            visitor_id=visitor_id,
+            user_id=(g.user or {}).get("id"),
+            business_id=body.get("business_id") if isinstance(body.get("business_id"), str) else None,
+            action=body.get("action") if isinstance(body.get("action"), str) else None,
+            path=body.get("path") if isinstance(body.get("path"), str) else None,
+        )
+        return jsonify({"ok": True, "data": {"logged": True}})
+    return jsonify({"ok": True, "data": {"logged": False}})
+
+
+# seo-hook: C may register a template filter here for JSON-LD generation.
+# seo-hook: C may add a context processor injecting meta description helpers.
+# seo-hook: C may add after_request hooks to append og/canonical headers.
+
+
+# ---------------------------------------------------------------------------
+# Errors: clean 404/403/400, no stack traces to users
+# ---------------------------------------------------------------------------
+
+
+@app.errorhandler(404)
+def not_found(e):
+    if request.path.startswith("/api/"):
+        return jsonify({"ok": False, "error": "not found"}), 404
+    return render_template("error.html", code=404, message="That page isn't on the board."), 404
+
+
+@app.errorhandler(403)
+def forbidden(e):
+    if request.path.startswith("/api/"):
+        return jsonify({"ok": False, "error": "forbidden"}), 403
+    return render_template("error.html", code=403,
+                           message="You don't have the role for that."), 403
+
+
+@app.errorhandler(400)
+def bad_request(e):
+    if request.path.startswith("/api/"):
+        return jsonify({"ok": False, "error": "bad request"}), 400
+    return render_template("error.html", code=400, message="The portal couldn't read that request."), 400
+
+
+@app.errorhandler(500)
+def server_error(e):
+    if request.path.startswith("/api/"):
+        return jsonify({"ok": False, "error": "server error"}), 500
+    return render_template("error.html", code=500,
+                           message="Something broke on our side. Try again."), 500
+
