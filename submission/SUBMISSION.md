@@ -28,7 +28,7 @@ Fergie, Ontario's own front door on the internet. Anyone, with no account, can f
 
 **Live URL:** https://fergie-portal-y9pg.onrender.com
 
-**Demo video:** TBD <!-- TODO BEFORE SUBMIT: replace with the video link -->
+**Demo video:** https://youtu.be/MNdxmxIT6GA
 
 **Public repo:** https://github.com/melchior729/khacks-track4
 
@@ -36,10 +36,10 @@ Fergie, Ontario's own front door on the internet. Anyone, with no account, can f
 - [app/app.py](../app/app.py): routes, sessions, roles, review queue, reporting
 - [app/db.py](../app/db.py): SQLite store, seed loading, provenance and overlay tables
 - [app/templates/](../app/templates/) and [app/static/](../app/static/): server-rendered pages, CSS, JS, images
-- [app/tests/](../app/tests/): pytest suite (193 tests)
+- [app/tests/](../app/tests/): pytest suite (197 tests)
 - [app/ask_fergie.py](../app/ask_fergie.py), [app/public_slice.py](../app/public_slice.py), [app/owner_slice.py](../app/owner_slice.py), [app/mcp_server.py](../app/mcp_server.py): Ask Fergie and the MCP server
 - [app/analytics.py](../app/analytics.py), [app/plus.py](../app/plus.py): owner analytics and Fergie Plus
-- [app/qr.py](../app/qr.py): QR encoder, written from scratch
+- [app/qr.py](../app/qr.py): QR code encoder
 - [app/structured_data.py](../app/structured_data.py): Schema.org JSON-LD
 - [data/](../data/): seed data, manifest and checker
 
@@ -101,11 +101,11 @@ python data/check_data.py
 
 | Core feature | Done? | Where to see it | Video timestamp |
 |---|---|---|---|
-| C1. Logins, with roles enforced on the server | Done | `/login` (one-click demo accounts and username sign-in) and `/signup`. Every protected route checks the role on the server through the `require_role` decorator in [app/app.py](../app/app.py) before doing any work. Visitors are sent to `/login`; signed-in users without the role get a 403. Passwords are stored as hashes, repeated wrong sign-ins are blocked for 15 minutes, and cross-site form posts are refused. | TBD |
-| C2. Business directory, useful without logging in | Done | `/business` (search by name, browse by category, filter to open now) and `/business/<id>` with hours, address and contact. Phone, website, booking and social links go to the business's own pages. Closed and seasonal businesses say so. Also `/search`. | TBD |
-| C3. Claimable business pages that verified owners can edit | Done | The Claim button on a business page (`POST /claim/<id>`), admin verification in `/queue`, and live owner edits (`POST /edit/<id>`). Each fact shows its source and date, and owner edits are stamped "verified owner". | TBD |
-| C4. Community board, with shareable posts | Done | `/board`, `/board/post` and `/board/<id>`. Post pages carry Open Graph tags and a share image, so links preview well, plus Copy Link and Print Flyer buttons. | TBD |
-| C5. Admin review queue | Done | `/queue`. Posts, replies, claims and suggested edits from anyone but a verified owner wait there, along with reported replies and Plus requests. Only a verified owner's edits to their own business skip it. | TBD |
+| C1. Logins, with roles enforced on the server | Done | `/login` (one-click demo accounts and username sign-in) and `/signup`. Every protected route checks the role on the server through the `require_role` decorator in [app/app.py](../app/app.py) before doing any work. Visitors are sent to `/login`; signed-in users without the role get a 403. Passwords are stored as hashes, repeated wrong sign-ins are blocked for 15 minutes, and cross-site form posts are refused. | 1:06 |
+| C2. Business directory, useful without logging in | Done | `/business` (search by name, browse by category, filter to open now) and `/business/<id>` with hours, address and contact. Phone, website, booking and social links go to the business's own pages. Closed and seasonal businesses say so. Also `/search`. | 0:06 |
+| C3. Claimable business pages that verified owners can edit | Done | The Claim button on a business page (`POST /claim/<id>`), admin verification in `/queue`, and live owner edits (`POST /edit/<id>`). Each fact shows its source and date, and owner edits are stamped "verified owner". | 1:30 (claim), 2:02 (live edit) |
+| C4. Community board, with shareable posts | Done | `/board`, `/board/post` and `/board/<id>`. Post pages carry Open Graph tags and a share image, so links preview well, plus Copy Link and Print Flyer buttons. | 1:06 (post), 2:02 (share) |
+| C5. Admin review queue | Done | `/queue`. Posts, replies, claims and suggested edits from anyone but a verified owner wait there, along with reported replies and Plus requests. Only a verified owner's edits to their own business skip it. | 1:44 |
 
 ---
 
@@ -125,7 +125,7 @@ Events, town notices and `/explore` are built too, but we left them off this lis
 
 **Owner analytics.** The hard part is what it refuses to show. Nothing is counted without consent. A search term needs 3 different people, a neighbourhood needs 3 different residents, a lead rate needs 10 visits, and a comparison needs 5 similar businesses. Visits from the owner, their staff and admins don't count. Plus adds categories, never smaller groups and never ranking. It needs admin approval and is tracked as owed, with nothing charged.
 
-**Corkboard.** The QR encoder in [app/qr.py](../app/qr.py) is written from scratch: Reed-Solomon error correction over GF(256), all eight masks scored, and the code drawn as one SVG path. No library and no outside QR service is involved, so no one else sees the scans. Every code links back with `?ref=qr`, and those visits show up as "QR Codes" on the owner's Plus dashboard, so a shop can see whether its window sign works.
+**Corkboard.** Every sheet's QR code is made on our own server ([app/qr.py](../app/qr.py)), so no outside QR service sees the links. Every code links back with `?ref=qr`, and those visits show up as "QR Codes" on the owner's Plus dashboard, so a shop can see whether its window sign works.
 
 ---
 
@@ -176,7 +176,7 @@ The warning is `runtime/db/portal.sqlite3`: the git-ignored runtime database the
 ## Key decisions and tradeoffs
 
 - **Server-rendered Flask and SQLite**, for crawlable HTML, structured data and simple setup. We gave up multi-worker scaling: gunicorn runs 1 worker with 4 threads ([Procfile](../Procfile)).
-- **Our own QR encoder** instead of a QR library or an outside QR image service: one less dependency, and no third party sees the scans.
+- **Our own QR encoder** instead of a library like segno. It is checked by scanning with a standard decoder (shown in the video), but a maintained library would be the safer choice.
 - **Claude Haiku through the Anthropic API for Ask Fergie**, with a plain-search fallback when there is no key or the model is down. The code can also use an OpenAI-compatible provider if no Anthropic key is set ([.env.example](../.env.example)).
 - **A standard MCP server** at `/mcp` instead of a custom API, so any MCP client can connect.
 - **Seed data is never edited.** Runtime changes live in SQLite overlay tables with a source and date for each field.
@@ -192,10 +192,11 @@ The warning is `runtime/db/portal.sqlite3`: the git-ignored runtime database the
 
 ## What's not done
 
-- Recommendations for residents. `REQUIREMENTS.md` says the portal uses what it learns to make recommendations; today Fergie uses what it learns only for owner analytics. Next would be a "People Also Looked At" row on business pages, shown only once 3 or more different people looked at both businesses.
+- Recommendations for residents. The tracking section of `REQUIREMENTS.md` describes using what the portal learns for recommendations; today we use it only for owner analytics. Next would be a "People Also Looked At" row on business pages, shown only once 3 or more different people looked at both businesses.
 - Comment voting, with vote-based sorting and filters on the board.
 - Reporting covers board replies only. Board posts are reviewed before they go up, but once approved, posts and business comments can't be reported yet.
 - [app/app.py](../app/app.py) is one large file (about 3,000 lines) and should be split into blueprints.
+- Swap the QR encoder for a maintained library.
 - SQLite with a single worker would need Postgres to scale out.
 - The runtime database resets on each deploy.
 
@@ -224,6 +225,10 @@ Where we overruled the AI:
 | anthropic (Python SDK for the Anthropic API) | PyPI | Apache-2.0 |
 | gunicorn (production web server) | PyPI | MIT |
 | Claude Haiku via the Anthropic API (used by Ask Fergie) | Anthropic, a hosted service | Used under Anthropic's commercial terms |
+| Fergie seed data (`data/seed/`): the town, its businesses, events, notices and board posts | Provided by the track organizers | The Unlicense |
+| Interface icons: inline SVGs in the line style of Feather Icons, some (like the moon and printer) closely following Feather's shapes | [Feather Icons](https://feathericons.com/) | MIT |
+| pytest (test runner, development only) | PyPI | MIT |
+| Used only in the demo video, not part of the product: Schema.org Validator, the qr-scanner demo page by Nimiq, and Claude.ai | [validator.schema.org](https://validator.schema.org/), [nimiq/qr-scanner](https://github.com/nimiq/qr-scanner), [claude.ai](https://claude.ai) | Third-party services and tools; qr-scanner is MIT |
 
 ---
 
@@ -231,6 +236,6 @@ Where we overruled the AI:
 
 | Bounty | Evidence | Video timestamp |
 |---|---|---|
-| 1. The Lighthouse Keeper | Every business page carries Schema.org JSON-LD: its type from the seed's `schema_type`, address, geo, opening hours with holiday exceptions and seasonal dates, contact details and `sameAs` links. A closed business is marked closed. Events carry Event JSON-LD with the right status (scheduled, cancelled, postponed, rescheduled or moved online), and approved board posts carry it too. Pages have canonical URLs and Open Graph tags, and the site serves `/sitemap.xml`, `/robots.txt` and `/llms.txt`. Code: [app/structured_data.py](../app/structured_data.py). Tests: [app/tests/test_structured_data.py](../app/tests/test_structured_data.py). To check, paste a business URL from the live site into validator.schema.org. | TBD |
-| 2. Teach the Town to Fish | `/mcp` is a Streamable HTTP MCP server with seven read-only tools (`get_town_info`, `search_businesses`, `get_business`, `list_upcoming_events`, `list_town_notices`, `search_community_board`, `get_board_post`), so a resident can connect Claude or another assistant to the town. `/ai` walks them through it: what MCP is, the address to paste, steps for ChatGPT, Claude, Perplexity and others, questions to try, and what the assistant can and can't see. Owner mode in Ask Fergie lets an owner question their own analytics in plain words. Code: [app/mcp_server.py](../app/mcp_server.py), [app/templates/ai.html](../app/templates/ai.html), [app/owner_slice.py](../app/owner_slice.py). | TBD |
-| 3. The Corkboard at the General Store | One-page US Letter sheets: a window sign for every business (`/business/<id>/poster`), a tear-off board flyer (`/board/<id>/flyer`), an event poster (`/events/<id>/poster`) and a weekly bulletin (`/bulletin`). Their QR codes come from our own encoder ([app/qr.py](../app/qr.py)) and link back with `?ref=qr`, and those visits appear as "QR Codes" on the owner's Plus dashboard. | TBD |
+| 1. The Lighthouse Keeper | Every business page carries Schema.org JSON-LD: its type from the seed's `schema_type`, address, geo, opening hours with holiday exceptions and seasonal dates, contact details and `sameAs` links. A closed business is marked closed. Events carry Event JSON-LD with the right status (scheduled, cancelled, postponed, rescheduled or moved online), and approved board posts carry it too. Pages have canonical URLs and Open Graph tags, and the site serves `/sitemap.xml`, `/robots.txt` and `/llms.txt`. Code: [app/structured_data.py](../app/structured_data.py). Tests: [app/tests/test_structured_data.py](../app/tests/test_structured_data.py). To check, paste a business URL from the live site into validator.schema.org. | 0:22 |
+| 2. Teach the Town to Fish | `/mcp` is a Streamable HTTP MCP server with seven read-only tools (`get_town_info`, `search_businesses`, `get_business`, `list_upcoming_events`, `list_town_notices`, `search_community_board`, `get_board_post`), so a resident can connect Claude or another assistant to the town. `/ai` walks them through it: what MCP is, the address to paste, steps for ChatGPT, Claude, Perplexity and others, questions to try, and what the assistant can and can't see. Owner mode in Ask Fergie lets an owner question their own analytics in plain words. Code: [app/mcp_server.py](../app/mcp_server.py), [app/templates/ai.html](../app/templates/ai.html), [app/owner_slice.py](../app/owner_slice.py). | 0:52 |
+| 3. The Corkboard at the General Store | One-page US Letter sheets: a window sign for every business (`/business/<id>/poster`), a tear-off board flyer (`/board/<id>/flyer`), an event poster (`/events/<id>/poster`) and a weekly bulletin (`/bulletin`). Their QR codes are made on our own server ([app/qr.py](../app/qr.py)) and link back with `?ref=qr`, and those visits appear as "QR Codes" on the owner's Plus dashboard. | 2:20 |
