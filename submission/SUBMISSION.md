@@ -14,15 +14,17 @@ If judges can't reach it from this file, they can't judge it.
 
 | Name | Role on the team | Contact (optional) |
 |---|---|---|
-| Abhay Manoj | Built this Track 4 submission: product direction, design, UX, testing, and most of the code with AI tools. | |
-| Ishan Arya | Teammate. The three of us work together at Eclipse Automation (Ishan and Abhay are interns). For this event we split up and each took a different track, so Ishan worked on another track, not this one. | |
-| Daniel Qubrossi | Teammate and the senior of the three at Eclipse Automation. Like Ishan, he took a different track for this event, not this one. | |
+| Abhay Manoj | Built this Track 4 submission: product direction, design, UX, testing, and the code, written with AI tools. | |
+| Ishan Arya | Teammate. Entered a different track this weekend, not this one. | |
+| Daniel Qubrossi | Teammate. Entered a different track this weekend, not this one. | |
+
+The three of us work together at Eclipse Automation (Daniel as a senior, Abhay and Ishan as interns). We each took a different track, so this submission is Abhay's work.
 
 ---
 
 ## What we built
 
-Fergie's own front door to the internet: a server-rendered Flask + SQLite portal where anyone, without an account, can find a local business, see what's on, read the town's official notices and the community board, and ask a question in plain words. Residents post and claim, verified owners edit their own listing live with provenance, and an admin reviews everything else.
+Fergie, Ontario's own front door on the internet. Anyone, with no account, can find a local business and how to reach it, see what's on, read town notices and the community board, or ask a question in plain words, on the site or from their own AI assistant. Residents post and claim their business, verified owners update their own listing live and see honest group-level analytics, and an admin reviews everything else.
 
 **Live URL:** TBD <!-- TODO BEFORE SUBMIT: replace with the live Render URL -->
 
@@ -31,13 +33,13 @@ Fergie's own front door to the internet: a server-rendered Flask + SQLite portal
 **Public repo:** https://github.com/melchior729/khacks-track4 <!-- TODO BEFORE SUBMIT: confirm this is the final public repo URL -->
 
 **Code:**
-- [app/app.py](../app/app.py): all routes, sessions, roles, review queue
+- [app/app.py](../app/app.py): routes, sessions, roles, review queue, reporting
 - [app/db.py](../app/db.py): SQLite store, seed loading, provenance and overlay tables
 - [app/templates/](../app/templates/) and [app/static/](../app/static/): server-rendered pages, CSS, JS, images
-- [app/tests/](../app/tests/): pytest suite (178 tests)
+- [app/tests/](../app/tests/): pytest suite (193 tests)
 - [app/ask_fergie.py](../app/ask_fergie.py), [app/public_slice.py](../app/public_slice.py), [app/owner_slice.py](../app/owner_slice.py), [app/mcp_server.py](../app/mcp_server.py): Ask Fergie and the MCP server
 - [app/analytics.py](../app/analytics.py), [app/plus.py](../app/plus.py): owner analytics and Fergie Plus
-- [app/qr.py](../app/qr.py): pure-Python SVG QR codes
+- [app/qr.py](../app/qr.py): QR encoder, written from scratch
 - [app/structured_data.py](../app/structured_data.py): Schema.org JSON-LD
 - [data/](../data/): seed data, manifest and checker
 
@@ -47,29 +49,38 @@ Fergie's own front door to the internet: a server-rendered Flask + SQLite portal
 
 ## Demo logins
 
-All three are one-click buttons on `/login` ([app/templates/login.html](../app/templates/login.html)). No password is needed for them. Anyone can also create a resident account at `/signup` (username and password, no email is collected) and sign back in at `/login`.
+All three are one-click buttons on `/login` ([app/templates/login.html](../app/templates/login.html)), with no password. Anyone can also make a resident account at `/signup` (a username and password, no email) and sign back in at `/login`.
 
 | Role | One-click button on the login page? | What a judge should try |
 |---|---|---|
-| Demo admin | Yes ("Demo Admin") | Open `/queue` and approve or reject items (board posts, replies, claims, suggested edits). Remove a post, reply, comment, event, listing or town notice. Verify a claim. Revoke an owner. |
-| Demo resident | Yes ("Demo Resident") | Post at `/board/post` (it goes to the queue, not straight to the board). Claim an unclaimed business from its page. Suggest an edit to a business (it waits in the queue). |
-| Demo business owner | Yes ("Demo Business Owner"), verified owner of Bannock Bakehouse | Edit Bannock Bakehouse at `/business/bannock-bakehouse`: the edit is live at once with a "verified owner" source stamp. Open the owner dashboard at `/dashboard/owner/bannock-bakehouse`. Open `/ask` and switch to My Business to ask about your own grouped analytics. |
+| Demo admin | Yes ("Demo Admin") | Open `/queue` and approve or reject posts, replies, claims, suggested edits and Plus requests. Reported replies show how many people reported them and why, and Keep Reply restores a reply the reports hid. Remove any post, reply, comment, event, listing or town notice. Verify a claim or revoke an owner. |
+| Demo resident | Yes ("Demo Resident") | Post at `/board/post` (it waits in the queue). Claim a business or suggest an edit from its page. On a board post, click Report next to a reply's author. |
+| Demo business owner | Yes ("Demo Business Owner"), the verified owner of Bannock Bakehouse | Edit `/business/bannock-bakehouse`: the change is live at once, stamped "verified owner". Open `/dashboard/owner/bannock-bakehouse`. At `/ask`, switch to My Business and ask about your own traffic. |
+
+### A Five-Minute Tour
+
+1. Signed out, search "bakery" at `/business` and open Bannock Bakehouse. Every fact shows its source and date, and the buttons go straight to the bakery's own phone, website and directions.
+2. At `/ask`, ask "What's open right now?" Each business in the answer links to its page.
+3. At `/ai`, copy the address into Claude or ChatGPT and ask the same question from your own assistant.
+4. As Demo Resident, open any board post and report a reply as Personal Info. It disappears at once.
+5. As Demo Admin, open `/queue`. The report shows its reason, and Keep Reply brings the reply back.
+6. As Demo Business Owner, edit Bannock Bakehouse, then print its window sign at `/business/bannock-bakehouse/poster`.
 
 ---
 
 ## How to run it locally
 
-Steps for Linux or macOS. Python 3 is needed. No real secrets are in the repo; `.env.example` lists the settings.
+Steps for Linux or macOS with Python 3. No real secrets are in the repo; `.env.example` lists the settings.
 
 ```bash
 git clone https://github.com/melchior729/khacks-track4 && cd khacks-track4
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env   # then optionally set ANTHROPIC_API_KEY; without it Ask Fergie falls back to plain search
+cp .env.example .env   # optionally set ANTHROPIC_API_KEY; without it Ask Fergie falls back to plain search
 python run.py          # then open http://127.0.0.1:8787
 ```
 
-The runtime database in `runtime/db/` is created on first run from `data/seed/`.
+The runtime database in `runtime/db/` is built from `data/seed/` on first run.
 
 Tests:
 
@@ -90,11 +101,11 @@ python data/check_data.py
 
 | Core feature | Done? | Where to see it | Video timestamp |
 |---|---|---|---|
-| C1. Logins, with roles enforced on the server | Done | `/login` (one-click demo accounts), `/signup` (username and password). Roles are enforced by the `require_role` decorator in [app/app.py](../app/app.py), before any work happens. Signed-in users with the wrong role get a 403 page on admin routes such as `/queue`; visitors are sent to `/login`. | TBD |
-| C2. Business directory, useful without logging in | Done | `/business` (search by name, browse by category, open now), `/business/<id>` with hours, address, phone, website, booking and social links that open the business's own pages. Also `/search`. | TBD |
-| C3. Claimable business pages that verified owners can edit | Done | Claim button on business pages (`POST /claim/<id>`), admin approval in `/queue`, live owner edits at `POST /edit/<id>`. Each fact shows its source and date, and owner edits are stamped "verified owner". | TBD |
-| C4. Community board, with shareable posts | Done | `/board`, `/board/post`, `/board/<id>`. Post pages carry Open Graph tags and share links. | TBD |
-| C5. Admin review queue | Done | `/queue`. Posts, replies, claims and suggested edits from anyone but a verified owner wait there. Only a verified owner's edits to their own business skip it. | TBD |
+| C1. Logins, with roles enforced on the server | Done | `/login` (one-click demo accounts and username sign-in) and `/signup`. Every protected route checks the role on the server through the `require_role` decorator in [app/app.py](../app/app.py) before doing any work. Visitors are sent to `/login`; signed-in users without the role get a 403. Passwords are stored as hashes, repeated wrong sign-ins are blocked for 15 minutes, and cross-site form posts are refused. | TBD |
+| C2. Business directory, useful without logging in | Done | `/business` (search by name, browse by category, filter to open now) and `/business/<id>` with hours, address and contact. Phone, website, booking and social links go to the business's own pages. Closed and seasonal businesses say so. Also `/search`. | TBD |
+| C3. Claimable business pages that verified owners can edit | Done | The Claim button on a business page (`POST /claim/<id>`), admin verification in `/queue`, and live owner edits (`POST /edit/<id>`). Each fact shows its source and date, and owner edits are stamped "verified owner". | TBD |
+| C4. Community board, with shareable posts | Done | `/board`, `/board/post` and `/board/<id>`. Post pages carry Open Graph tags and a share image, so links preview well, plus Copy Link and Print Flyer buttons. | TBD |
+| C5. Admin review queue | Done | `/queue`. Posts, replies, claims and suggested edits from anyone but a verified owner wait there, along with reported replies and Plus requests. Only a verified owner's edits to their own business skip it. | TBD |
 
 ---
 
@@ -102,10 +113,19 @@ python data/check_data.py
 
 | Module | What it does | Where to see it |
 |---|---|---|
-| 1. Ask Fergie AI, with Business Owner mode and an MCP server | A plain-language question box. The model can only call read-only tools over the public data (seven tools: town info, business search and detail, upcoming events, town notices, board search and post), and it must link every business, event, notice or post it names. Business Owner mode adds three read-only tools (own listing, own traffic, own mentions) scoped to one verified owner's business and limited to the same grouped analytics the dashboard shows. With no API key, or if the model is down, it falls back to plain search. The same public tools are served over MCP so outside AI assistants can connect. | `/ask`, `/api/ask`, `/ai` (connection guide), `/mcp`. Code: [app/ask_fergie.py](../app/ask_fergie.py), [app/public_slice.py](../app/public_slice.py), [app/owner_slice.py](../app/owner_slice.py), [app/mcp_server.py](../app/mcp_server.py) |
-| 2. Owner analytics and Fergie Plus | A dashboard for each verified owner: views, leads, how people found the page, and (with Plus) sources, regions, neighbourhoods, popular times and search terms. It counts only visits from people who accepted cookies and hides any figure below a group threshold. Plus costs $15 a month, is tracked as owed (nothing is charged), needs admin approval, and never changes ranking. | `/dashboard/owner/<id>` (try `bannock-bakehouse` as the demo owner). Code: [app/analytics.py](../app/analytics.py), [app/plus.py](../app/plus.py) |
-| 3. Corkboard print sheets and QR codes | One-page US Letter sheets with QR codes: a window sign per business, a tear-off flyer per board post, a poster per event, and a weekly bulletin. QR codes are made in pure Python as SVG. Their links carry `?ref=qr`, and those visits show up in owner analytics as the "QR Codes" traffic source. | `/business/<id>/poster`, `/board/<id>/flyer`, `/events/<id>/poster`, `/bulletin`, `/qr.svg?path=/...`. Code: [app/qr.py](../app/qr.py) |
-| 4. Events, Town Notices and Explore | Upcoming events with detail pages, official town notices (road closures, outages, advisories) with detail pages, and an Explore page that gathers businesses, events, notices, board posts, local news and community groups in one place. | `/events`, `/events/<id>`, `/notices`, `/notices/<id>`, `/explore` |
+| 1. Ask Fergie AI, with Business Owner mode and an MCP server | Ask a question in plain words and get an answer built only from the town's public data, with a link to everything it names. Business Owner mode answers questions about the owner's own business. The same tools are served over MCP, so a resident's own AI assistant can connect to the town. | `/ask`, `/ai` (connection guide), `/mcp`. Code: [app/ask_fergie.py](../app/ask_fergie.py), [app/public_slice.py](../app/public_slice.py), [app/owner_slice.py](../app/owner_slice.py), [app/mcp_server.py](../app/mcp_server.py) |
+| 2. Owner analytics and Fergie Plus | A dashboard for each verified owner: views, leads and how people reached them. Fergie Plus ($15 a month) adds how people found the page, where they're from, busy times and search terms. | `/dashboard/owner/bannock-bakehouse` as the demo owner. Code: [app/analytics.py](../app/analytics.py), [app/plus.py](../app/plus.py) |
+| 3. Corkboard print sheets and QR codes | One-page US Letter sheets with QR codes: a window sign for every business, a tear-off flyer for a board post, an event poster and a weekly bulletin. Scans come back to the site and show up in the owner's analytics. | `/business/<id>/poster`, `/board/<id>/flyer`, `/events/<id>/poster`, `/bulletin`. Code: [app/qr.py](../app/qr.py) |
+
+Events, town notices and `/explore` are built too, but we left them off this list because they mostly display the seed data.
+
+### What Makes Each One Deep
+
+**Ask Fergie and MCP.** The model never touches the database. It gets seven read-only tools over the same public data a visitor sees, so when an admin removes a post or reports hide a reply, it leaves the AI's answers too. Owner mode adds three tools locked to one verified owner's business that return only the same grouped figures as the dashboard, so no prompt can get an individual visitor out of it. The model is told the current Fergie date and time, must link everything it names, and is told to list businesses neutrally. With no API key or a model outage, it falls back to plain search. The tools are also a standard Streamable HTTP MCP server, so any MCP client gets the same answers.
+
+**Owner analytics.** The hard part is what it refuses to show. Nothing is counted without consent. A search term needs 3 different people, a neighbourhood needs 3 different residents, a lead rate needs 10 visits, and a comparison needs 5 similar businesses. Visits from the owner, their staff and admins don't count. Plus adds categories, never smaller groups and never ranking. It needs admin approval and is tracked as owed, with nothing charged.
+
+**Corkboard.** The QR encoder in [app/qr.py](../app/qr.py) is written from scratch: Reed-Solomon error correction over GF(256), all eight masks scored, and the code drawn as one SVG path. No library and no outside QR service is involved, so no one else sees the scans. Every code links back with `?ref=qr`, and those visits show up as "QR Codes" on the owner's Plus dashboard, so a shop can see whether its window sign works.
 
 ---
 
@@ -114,65 +134,68 @@ python data/check_data.py
 | Dataset (manifest id) | Kind (fetched, synthetic, hand-entered) | Source and license | Why you needed it |
 |---|---|---|---|
 | fergie-seed | synthetic | Track seed data, The Unlicense | Required |
-| census-2021-weights | fetched | Statistics Canada, Census Profile, 2021 Census of Population (Centre Wellington), Statistics Canada Open Licence. Fetched by `data/open/fetch_census_weights.py`. | It came with the track and is listed in the manifest. Our app code does not read it (nothing in `app/` refers to it). The seed's profile mixes were weighted from it. |
-| met-open-access-works | fetched | The Metropolitan Museum of Art Collection API, CC0 1.0 (works flagged public domain). Fetched by `data/open/fetch_met_works.py`. | It came with the track and is listed in the manifest. Our app code does not read it (nothing in `app/` refers to it). It is stand-in art for the site's creators. |
+| census-2021-weights | fetched | Statistics Canada, Census Profile, 2021 Census of Population (Centre Wellington), Statistics Canada Open Licence. Fetched by `data/open/fetch_census_weights.py`. | It came with the track and is listed in the manifest. Our app code doesn't read it; the seed's profile mixes were weighted from it. |
+| met-open-access-works | fetched | The Metropolitan Museum of Art Collection API, CC0 1.0 (works flagged public domain). Fetched by `data/open/fetch_met_works.py`. | It came with the track and is listed in the manifest. Our app code doesn't read it; it is stand-in art for the site's creators. |
 
-We added no datasets of our own. Runtime changes (posts, claims, edits, activity) are kept in SQLite tables and never written back to `data/seed/`.
+We added no datasets of our own. Runtime changes (posts, claims, edits, reports, activity) live in SQLite tables and are never written back to `data/seed/`.
 
 **Output of `python data/check_data.py`:** 0 flag(s), 1 warning(s) after the app has run once (0 flag(s), 0 warning(s) on a fresh clone)
 
-The one warning is `runtime/db/portal.sqlite3`. It is the git-ignored runtime SQLite file that the app rebuilds from `data/seed/` on first run. It is not a dataset and it is not in the repo.
+The warning is `runtime/db/portal.sqlite3`: the git-ignored runtime database the app builds from `data/seed/` on first run. It isn't a dataset and isn't in the repo.
 
 ---
 
 ## Principles
 
-**1. Useful without an account.** Everything public works logged out: the directory, events, town notices, the community board, `/explore`, `/ask`, `/bulletin` and `/mcp`. Accounts are only needed to post, reply, claim or suggest an edit.
+**1. Useful without an account.** Everything public works signed out: the directory, events, town notices, the community board, `/explore`, `/ask`, `/bulletin` and `/mcp`. An account is only needed to post, reply, report, claim or suggest an edit.
 
-**2. Don't stand in the way.** Business pages link straight out to the business's own website, phone, booking page and social pages (see [app/templates/business_detail.html](../app/templates/business_detail.html)). Local news headlines on `/explore` link to the outlet's own story, and community groups link to their own pages, both in a new tab ([app/templates/explore.html](../app/templates/explore.html)). Ask Fergie answers link to our pages for each business it names, and those pages link onward.
+**2. Don't stand in the way.** Business pages link straight to the business's own website, phone, booking page and social pages ([app/templates/business_detail.html](../app/templates/business_detail.html)). Local news on `/explore` links to the outlet's own story, and community groups link to their own pages ([app/templates/explore.html](../app/templates/explore.html)). Ask Fergie links to the page of every business it names, and those pages link onward.
 
-**3. Tell the truth about everyone.** Every business fact shows its source and date. Owner edits are written as overlay rows with a "verified owner" stamp, so the seed is never changed in place. Anyone signed in can suggest an edit to a business with a note, which is how a mistake gets flagged: it goes to the queue for an admin. Admins can remove posts, replies, comments, events, listings and town notices. Removed items leave lists, search and pages, and the AI and MCP tools read from the same data, so they stop returning them too.
+**3. Tell the truth about everyone.** Every business fact shows its source and date. Owner edits are stored as overlay rows stamped "verified owner", so the seed is never changed in place. Anyone signed in can flag a mistake by suggesting an edit, and residents can report a reply for spam, being off topic, being unkind, sharing personal info or being wrong. A closed business says so on its page, in its structured data and in AI answers. When an admin removes something, it leaves lists, search, pages and the AI and MCP tools at the same time, because they all read the same data.
 
-**4. Groups, not people.** Tracking is opt-in through a cookie banner, and declining logs nothing. Owners see counts only. A search term shows only once 3 different people have used it. A neighbourhood shows only once 3 different residents visited from it. A lead rate shows only with 10 or more visits behind it. A comparison with similar businesses needs 5 or more of them. Visits by the owner, their staff and admins do not count. Owner mode in Ask Fergie reads the same grouped data. Sign-up asks for a username and password and collects no email.
+**4. Groups, not people.** Tracking starts only after a visitor accepts the cookie banner, and declining logs nothing. Owners see counts, never people, behind the thresholds listed under Modules. Owner mode in Ask Fergie reads the same grouped data. Sign-up asks for a username and password and collects no email.
 
-**5. Fair to every business.** Listing, claiming, live edits and QR window signs are free. Plus only adds deeper analytics on the owner's own dashboard. It adds no badge and never changes order in search, the directory, AI or MCP. The search tool's description says no business is ranked above another, and the Ask Fergie prompt tells the model to list matches neutrally and not to call one the best.
+**5. Fair to every business.** Listing, claiming, live edits and QR window signs are free. Plus only adds deeper analytics on the owner's own dashboard. It adds no badge and never changes order in search, the directory, the AI or MCP. The search tool tells AI assistants that no business is ranked above another, and Ask Fergie is told to list matches neutrally and never call one the best.
 
 **Where it could hurt someone, and what we did.**
-- A board post can expose a person (a lost pet with a phone number, a complaint that names a neighbour). Every post and every reply waits in the admin queue before anyone sees it, and admins can remove anything afterward.
+- A board post or reply can expose a person (a phone number in a lost-pet post, a complaint naming a neighbour). Every post and reply waits in the admin queue before anyone sees it. Once a reply is up, a Personal Info report hides it at once, and reports from 3 different people hide it, until an admin removes or keeps it ([app/tests/test_reports.py](../app/tests/test_reports.py)).
 - Search terms can contain personal details. An owner sees a term only after 3 different people have used it.
-- QR codes printed with a local address would send people nowhere. The public address is set by `FERGIE_PUBLIC_URL` and otherwise taken from the request headers (proxy aware). We do not check it for localhost, so it must be set correctly on the live site.
-- The AI could invent facts. The prompt tells it to answer only from tool results and to link every business, event, notice or post it names.
-- A hijacked claim could rewrite a listing. Claims need admin verification before any edit goes live, and admins can revoke an owner.
+- A QR code printed with a local address would send people nowhere. The public address comes from `FERGIE_PUBLIC_URL`, or from the request headers behind a proxy, so it must be set correctly on the live site.
+- The AI could invent facts. It answers only from tool results and links everything it names, so a reader can check.
+- A stolen claim could rewrite a listing. No owner edit goes live until an admin verifies the claim, and admins can revoke an owner.
 
 **Hard calls where principles conflicted.**
-- Moderation (tell the truth, keep people safe) against speed of posting: we chose review for every post and reply, so posts are slower to appear.
-- Analytics depth against groups, not people: we chose thresholds, so small businesses see fewer figures, and Plus unlocks more categories but not smaller groups.
-- Plus revenue against fairness: we chose to sell only extra analytics on the owner's own dashboard, never placement.
-- Useful without an account against knowing who posted: reading is open to everyone, but posting needs an account so the admin knows who to act on.
+- Keeping people safe against speed: every post and reply is reviewed, so posts take longer to appear.
+- Analytics depth against groups, not people: the thresholds mean a small business sees fewer figures, and Plus unlocks more categories but never smaller groups.
+- Plus revenue against fairness: we sell only extra analytics on the owner's own dashboard, never placement.
+- Protecting people against fairness to the writer: one Personal Info report hides a reply straight away, so one person can hide a fair reply until an admin looks. We accepted that because a phone number left up overnight does more harm than a fair reply hidden for a few hours, and Keep Reply restores it.
+- Open reading against knowing who posted: anyone can read, but posting needs an account so an admin knows who to act on.
 
 ---
 
 ## Key decisions and tradeoffs
 
-- **Server-rendered Flask + SQLite.** We chose it for crawlable HTML, JSON-LD and simple setup. We gave up multi-worker scaling: gunicorn runs 1 worker with 4 threads (see [Procfile](../Procfile)).
-- **Pure-Python SVG QR codes** in [app/qr.py](../app/qr.py) instead of a third-party QR image service, so no one else sees or tracks the scans.
-- **Claude Haiku through the Anthropic API for Ask Fergie**, with a plain-search fallback when there is no key or the model is down. The code also has an optional OpenAI-compatible provider if no Anthropic key is set (see [.env.example](../.env.example)).
-- **A standard Streamable HTTP MCP server** at `/mcp` instead of a custom API, so any MCP client can connect.
-- **Seed data is never edited.** Runtime changes live in SQLite overlay tables with per-field source and date.
-- **Username and password sign-up with no email**, because the portal never sends email.
+- **Server-rendered Flask and SQLite**, for crawlable HTML, structured data and simple setup. We gave up multi-worker scaling: gunicorn runs 1 worker with 4 threads ([Procfile](../Procfile)).
+- **Our own QR encoder** instead of a QR library or an outside QR image service: one less dependency, and no third party sees the scans.
+- **Claude Haiku through the Anthropic API for Ask Fergie**, with a plain-search fallback when there is no key or the model is down. The code can also use an OpenAI-compatible provider if no Anthropic key is set ([.env.example](../.env.example)).
+- **A standard MCP server** at `/mcp` instead of a custom API, so any MCP client can connect.
+- **Seed data is never edited.** Runtime changes live in SQLite overlay tables with a source and date for each field.
+- **Consent before counting.** A visitor who hasn't answered the cookie banner isn't counted, so owners see fewer visits than really happened.
+- **Username and password with no email**, because the portal never sends email.
 
 **Shortcuts used:**
 - One-click demo accounts for the three roles.
 - No password reset or account recovery.
-- Payments are only tracked as owed. Nothing is charged.
+- Plus payments are tracked as owed. Nothing is charged.
 
 ---
 
 ## What's not done
 
+- Recommendations for residents. `REQUIREMENTS.md` says the portal uses what it learns to make recommendations; today Fergie uses what it learns only for owner analytics. Next would be a "People Also Looked At" row on business pages, shown only once 3 or more different people looked at both businesses.
 - Comment voting, with vote-based sorting and filters on the board.
-- A button for residents to report a reply. The queue can already handle reported replies and correction flags, but today a mistake is flagged by suggesting an edit with a note.
-- [app/app.py](../app/app.py) is still one large file (about 2,900 lines) and should be split into blueprints.
+- Reporting covers board replies only. Board posts are reviewed before they go up, but once approved, posts and business comments can't be reported yet.
+- [app/app.py](../app/app.py) is one large file (about 3,000 lines) and should be split into blueprints.
 - SQLite with a single worker would need Postgres to scale out.
 - The runtime database resets on each deploy.
 
@@ -180,12 +203,12 @@ The one warning is `runtime/db/portal.sqlite3`. It is the git-ignored runtime SQ
 
 ## How we used AI
 
-Tools: Claude Code and Google Antigravity. They wrote most of the implementation. Abhay set the product direction, design and UX, and tested every flow by hand. The product itself also uses Claude Haiku at runtime for Ask Fergie.
+Tools: Claude Code and Google Antigravity. They wrote most of the code. Abhay set the product direction, design and UX, and tested every flow by hand. They helped most with work that is slow to get right by hand: the QR encoder, the Schema.org mapping, the MCP protocol and the test suite. The product itself uses Claude Haiku at runtime for Ask Fergie.
 
 Where we overruled the AI:
-- It baked `127.0.0.1` into printed QR codes, which would have sent every scan nowhere. We made the public URL configurable and proxy-aware.
-- It built removal for posts, events and listings but not for Town Notices. We added admin removal for notices.
-- It added filler copy across the site: disclaimers, labels like "fictional", and billing notes such as "Nothing is charged for real". We cut it so pages read like a real town site.
+- It baked `127.0.0.1` into printed QR codes, which would have sent every scan nowhere. We made the public address configurable and proxy-aware.
+- It built removal for posts, events and listings but not for town notices. We added admin removal for notices.
+- It filled the site with filler copy: disclaimers, "fictional" labels and billing notes. We cut it so pages read like a real town's site.
 
 ---
 
@@ -194,8 +217,8 @@ Where we overruled the AI:
 | What | Source | License |
 |---|---|---|
 | Landing page hero image: *The Old Mill*, George Inness, 1849 (`app/static/img/old-mill-inness-1849.jpg`, resized to 2400px) | Art Institute of Chicago, via [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:George_Inness_-_The_Old_Mill_-_1939.388_-_Art_Institute_of_Chicago.jpg) | Public domain |
+| Share image `app/static/img/og-card.jpg`, a 1200x630 crop of the same painting | Same source as the hero image | Public domain |
 | Jost typeface (landing page wordmark) | [Google Fonts](https://fonts.google.com/specimen/Jost) | SIL Open Font License 1.1 |
-| Share image `app/static/img/og-card.jpg`, a 1200x630 crop of the same Inness painting | Same source as the hero image | Public domain |
 | Flask, Werkzeug, Jinja2, itsdangerous (Python web libraries) | [Pallets](https://palletsprojects.com/), via PyPI | BSD-3-Clause |
 | tzdata (time zone database for Python) | PyPI | Apache-2.0 |
 | anthropic (Python SDK for the Anthropic API) | PyPI | Apache-2.0 |
@@ -208,6 +231,6 @@ Where we overruled the AI:
 
 | Bounty | Evidence | Video timestamp |
 |---|---|---|
-| 1. The Lighthouse Keeper | Business pages carry Schema.org JSON-LD: the type comes from the seed's `schema_type`, plus address, geo, opening hours (including holiday exceptions and seasonal dates), contact details and `sameAs` links. Events and approved board posts have JSON-LD too. Pages have canonical URLs and Open Graph tags. Also `/sitemap.xml`, `/robots.txt` and `/llms.txt`. Code: [app/structured_data.py](../app/structured_data.py). Tests: [app/tests/test_structured_data.py](../app/tests/test_structured_data.py). To check, paste a business URL (for example `/business/bannock-bakehouse` on the live site) into validator.schema.org. | TBD |
-| 2. Teach the Town to Fish | `/mcp` is a Streamable HTTP MCP server with seven read-only tools (`get_town_info`, `search_businesses`, `get_business`, `list_upcoming_events`, `list_town_notices`, `search_community_board`, `get_board_post`), so a resident can connect Claude or another MCP client to the town. `/ai` is a step-by-step guide: what MCP is, the address to paste, setup steps for ChatGPT, Claude, Perplexity and other assistants, sample questions to ask, and what the assistant can and cannot see. Ask Fergie's owner mode lets owners question their own grouped analytics in plain words. Code: [app/mcp_server.py](../app/mcp_server.py), [app/templates/ai.html](../app/templates/ai.html), [app/owner_slice.py](../app/owner_slice.py). | TBD |
-| 3. The Corkboard at the General Store | Printable one-page US Letter sheets: a window sign per business (`/business/<id>/poster`), a tear-off board flyer (`/board/<id>/flyer`), an event poster (`/events/<id>/poster`) and a weekly bulletin (`/bulletin`). Their pure-Python SVG QR codes ([app/qr.py](../app/qr.py)) link back with `?ref=qr`, and QR visits appear in the owner's analytics as their own traffic source ("QR Codes"). | TBD |
+| 1. The Lighthouse Keeper | Every business page carries Schema.org JSON-LD: its type from the seed's `schema_type`, address, geo, opening hours with holiday exceptions and seasonal dates, contact details and `sameAs` links. A closed business is marked closed. Events carry Event JSON-LD with the right status (scheduled, cancelled, postponed, rescheduled or moved online), and approved board posts carry it too. Pages have canonical URLs and Open Graph tags, and the site serves `/sitemap.xml`, `/robots.txt` and `/llms.txt`. Code: [app/structured_data.py](../app/structured_data.py). Tests: [app/tests/test_structured_data.py](../app/tests/test_structured_data.py). To check, paste a business URL from the live site into validator.schema.org. | TBD |
+| 2. Teach the Town to Fish | `/mcp` is a Streamable HTTP MCP server with seven read-only tools (`get_town_info`, `search_businesses`, `get_business`, `list_upcoming_events`, `list_town_notices`, `search_community_board`, `get_board_post`), so a resident can connect Claude or another assistant to the town. `/ai` walks them through it: what MCP is, the address to paste, steps for ChatGPT, Claude, Perplexity and others, questions to try, and what the assistant can and can't see. Owner mode in Ask Fergie lets an owner question their own analytics in plain words. Code: [app/mcp_server.py](../app/mcp_server.py), [app/templates/ai.html](../app/templates/ai.html), [app/owner_slice.py](../app/owner_slice.py). | TBD |
+| 3. The Corkboard at the General Store | One-page US Letter sheets: a window sign for every business (`/business/<id>/poster`), a tear-off board flyer (`/board/<id>/flyer`), an event poster (`/events/<id>/poster`) and a weekly bulletin (`/bulletin`). Their QR codes come from our own encoder ([app/qr.py](../app/qr.py)) and link back with `?ref=qr`, and those visits appear as "QR Codes" on the owner's Plus dashboard. | TBD |
