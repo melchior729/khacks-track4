@@ -40,7 +40,7 @@ def test_landing_buttons_point_at_existing_pages(anon_client):
     html = anon_client.get("/").get_data(as_text=True)
     for href in ("/explore", "/business", "/events", "/board", "/notices", "/login",
                  "/business?open=1", "/business?cat=food-drink", "/business?cat=home-trades",
-                 "/business/fergie-farmers-market", 'action="/search"'):
+                 "/business/fergie-farmers-market", 'action="/ask"'):
         assert href in html, href
     # Every calendar entry links to a real seed event.
     import re

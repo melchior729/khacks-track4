@@ -75,6 +75,7 @@
     send.disabled = true;
     var turns = history();
     messages.push({ role: "user", text: question });
+    syncManual();
     addUser(question);
     refresh();
     var answer = addAnswer();
@@ -136,6 +137,23 @@
       ask(link.getAttribute("data-chat-ask"));
     });
   });
+  // Search Manually carries the last question over to the plain search.
+  var manual = document.querySelector("[data-chat-manual]");
+  function syncManual() {
+    if (!manual) return;
+    var last = messages.filter(function (m) { return m.role === "user"; }).pop();
+    manual.href = "/search" + (last ? "?q=" + encodeURIComponent(last.text) : "");
+  }
+  syncManual();
+
+  // Arriving from the home page search (/ask?q=...): ask it straight away,
+  // then drop it from the address so a reload doesn't ask again.
+  var incoming = new URLSearchParams(window.location.search).get("q");
+  if (incoming && incoming.trim()) {
+    if (window.history.replaceState) window.history.replaceState(null, "", window.location.pathname);
+    ask(incoming.trim());
+  }
+
   newChat.addEventListener("click", function () {
     messages = [];
     save();

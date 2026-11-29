@@ -285,11 +285,79 @@
       fetch(form.action, { method: "POST", body: new FormData(form), credentials: "same-origin" })
         .then(function (res) { return res.text().then(function (html) { return { url: res.url, html: html }; }); })
         .then(function (r) {
-          var fresh = new DOMParser().parseFromString(r.html, "text/html").querySelector(sel);
+          var doc = new DOMParser().parseFromString(r.html, "text/html");
+          var fresh = doc.querySelector(sel);
           var old = document.querySelector(sel);
-          if (fresh && old) { old.replaceWith(fresh); } else { window.location.href = r.url; }
+          if (fresh && old) {
+            old.replaceWith(fresh);
+            var freshFlash = doc.querySelector("[data-flash-bar]");
+            if (freshFlash) {
+              var prevFlash = document.querySelector("[data-flash-bar]");
+              if (prevFlash) prevFlash.remove();
+              document.body.insertBefore(freshFlash, document.body.firstChild);
+              wireFlashBar(freshFlash);
+            }
+          } else {
+            window.location.href = r.url;
+          }
         })
         .catch(function () { form.submit(); });
+    });
+  }
+
+  // -- 6. top status notification bar (auto-dismiss + manual close) ----------
+
+  function wireFlashBar(root) {
+    var bar = root || document.querySelector("[data-flash-bar]");
+    if (!bar) return;
+    var items = bar.querySelectorAll("[data-flash-item]");
+    Array.prototype.forEach.call(items, function (item) {
+      if (item.hasAttribute("data-flash-wired")) return;
+      item.setAttribute("data-flash-wired", "1");
+
+      var cat = item.getAttribute("data-category") || "info";
+      var duration = (cat === "error" || cat === "warn" || cat === "warning") ? 6500 : 4200;
+      item.style.setProperty("--flash-ms", duration + "ms");
+      item.setAttribute("data-flash-timed", "1");
+
+      var remaining = duration;
+      var startedAt = Date.now();
+      var timer = null;
+      var dismissed = false;
+
+      function dismiss() {
+        if (dismissed) return;
+        dismissed = true;
+        clearTimeout(timer);
+        item.classList.add("is-leaving");
+        setTimeout(function () {
+          item.remove();
+          if (bar.parentNode && !bar.querySelector("[data-flash-item]")) {
+            bar.remove();
+          }
+        }, 250);
+      }
+
+      function startTimer() {
+        if (dismissed) return;
+        startedAt = Date.now();
+        clearTimeout(timer);
+        timer = setTimeout(dismiss, remaining);
+      }
+
+      function pauseTimer() {
+        if (dismissed) return;
+        clearTimeout(timer);
+        remaining = Math.max(400, remaining - (Date.now() - startedAt));
+      }
+
+      var closeBtn = item.querySelector("[data-flash-close]");
+      if (closeBtn) closeBtn.addEventListener("click", dismiss);
+      item.addEventListener("mouseenter", pauseTimer);
+      item.addEventListener("mouseleave", startTimer);
+      item.addEventListener("focusin", pauseTimer);
+      item.addEventListener("focusout", startTimer);
+      startTimer();
     });
   }
 
@@ -302,6 +370,7 @@
     pageViewBeacon();
     wireRemoveConfirm();
     wireSwapForms();
+    wireFlashBar();
   }
 
   if (document.readyState === "loading") {

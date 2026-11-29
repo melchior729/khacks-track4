@@ -192,3 +192,133 @@
   :root:not([data-theme="light"]) .theme-toggle--menu > .icon-sun { display: inline-flex; }
   :root:not([data-theme="light"]) .theme-toggle .icon-moon { display: none; }
 }
+
+/* ---------- top status banner (flashed notifications on every page) ---------- */
+.flash-bar {
+  position: fixed;
+  top: 76px;
+  left: 0;
+  right: 0;
+  z-index: 90;
+  padding: 0 16px;
+  pointer-events: none;
+}
+.flash-bar__stack {
+  max-width: calc(68rem - 32px);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.flash-banner {
+  --flash-accent: var(--primary);
+  --flash-bg: var(--primary-soft);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: calc(68rem - 32px);
+  margin: 0 auto;
+  min-height: 46px;
+  padding: 10px 14px 12px 18px;
+  border-radius: 12px;
+  background: var(--flash-bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+  pointer-events: auto;
+  overflow: hidden;
+  animation: flash-slide-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.flash-banner__inner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: none;
+  padding: 0;
+}
+.flash-banner--ok,
+.flash-banner--success { --flash-accent: var(--ok); --flash-bg: var(--ok-soft); }
+.flash-banner--info { --flash-accent: var(--primary); --flash-bg: var(--primary-soft); }
+.flash-banner--warn,
+.flash-banner--warning { --flash-accent: var(--warn); --flash-bg: var(--warn-soft); }
+.flash-banner--error { --flash-accent: var(--error); --flash-bg: var(--error-soft); }
+.flash-banner::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--flash-accent);
+  transform-origin: left center;
+}
+.flash-banner[data-flash-timed]::after {
+  animation: flash-drain var(--flash-ms, 4200ms) linear forwards;
+}
+.flash-banner:hover::after,
+.flash-banner:focus-within::after {
+  animation-play-state: paused;
+}
+.flash-banner.is-leaving {
+  animation: flash-slide-out 220ms ease forwards;
+}
+.flash-banner__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--flash-accent);
+  flex: none;
+}
+.flash-banner__msg {
+  flex: 1;
+  font-size: 0.96rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.flash-bar .flash-banner__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  padding: 0;
+  margin-right: -4px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 1.35rem;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  flex: none;
+}
+.flash-bar .flash-banner__close:hover {
+  background: var(--surface-2);
+  color: var(--text);
+  border-color: transparent;
+}
+@keyframes flash-slide-in {
+  from { transform: translateY(-14px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@keyframes flash-slide-out {
+  from { transform: translateY(0); opacity: 1; }
+  to { transform: translateY(-12px); opacity: 0; }
+}
+@keyframes flash-drain {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flash-banner { animation: none; }
+  .flash-banner.is-leaving { animation: none; opacity: 0; transition: opacity 150ms ease; }
+  .flash-banner[data-flash-timed]::after { animation: none; }
+}
+@media print {
+  .flash-bar { display: none !important; }
+}

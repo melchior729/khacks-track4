@@ -27,6 +27,7 @@
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
+{% include "_flash_bar.html" %}
 <header class="site-header">
   <nav class="topbar" aria-label="Primary">
     <div class="wrap topbar__inner">
@@ -70,9 +71,6 @@
   </nav>
 </header>
 <main id="main">
-  {% for category, message in get_flashed_messages(with_categories=true) %}
-  <div class="flash flash--{{ category }}">{{ message }}</div>
-  {% endfor %}
 {% block content %}{% endblock %}
 </main>
 <footer class="site-footer">
