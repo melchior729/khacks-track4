@@ -64,18 +64,13 @@
 
 /* ---------- can / can't see ---------- */
 .mcp-scope { overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
-.mcp-scope__cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.mcp-scope__col { padding: 18px 20px; }
-.mcp-scope__col + .mcp-scope__col { border-left: 1px solid var(--line); }
-.mcp-scope__col h3 { margin: 0 0 12px; font-size: 1.1rem; }
-.mcp-scope__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.mcp-scope__list { list-style: none; margin: 0; padding: 18px 20px; display: grid; gap: 10px; }
 .mcp-scope__list li { display: flex; align-items: flex-start; gap: 10px; line-height: 1.45; }
 .mcp-ic {
   flex: none; width: 20px; height: 20px; margin-top: 2px;
   fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round;
 }
-.mcp-scope__col--yes .mcp-ic { color: var(--primary); }
-.mcp-scope__col--no .mcp-ic { color: var(--text-soft); }
+.mcp-scope .mcp-ic { color: var(--primary); }
 .mcp-scope__foot { padding: 14px 20px; background: var(--surface-2); border-top: 1px solid var(--line); }
 .mcp-scope__foot p { margin: 0 0 0.4rem; line-height: 1.5; }
 .mcp-scope__foot p:last-child { margin: 0; }
@@ -85,8 +80,6 @@
 /* ---------- phones ---------- */
 @media (max-width: 44rem) {
   .mcp-seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
-  .mcp-scope__cols { grid-template-columns: 1fr; }
-  .mcp-scope__col + .mcp-scope__col { border-left: 0; border-top: 1px solid var(--line); }
   .mcp-address__row .btn { width: 100%; }
   .mcp-prompt { padding-left: 14px; }
 }

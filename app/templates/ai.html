@@ -97,26 +97,13 @@
   </section>
 
   <section aria-labelledby="mcp-scope">
-    <h2 id="mcp-scope">What Your AI Can and Can't See</h2>
+    <h2 id="mcp-scope">What Your AI Can See</h2>
     <div class="mcp-scope">
-      <div class="mcp-scope__cols">
-        <div class="mcp-scope__col mcp-scope__col--yes">
-          <h3>Can See</h3>
-          <ul class="mcp-scope__list">
-            {% for item in manifest.exposed %}
-            <li><svg class="mcp-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>{{ item }}</span></li>
-            {% endfor %}
-          </ul>
-        </div>
-        <div class="mcp-scope__col mcp-scope__col--no">
-          <h3>Can't See</h3>
-          <ul class="mcp-scope__list">
-            {% for item in manifest.never_exposed %}
-            <li><svg class="mcp-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg><span>{{ item }}</span></li>
-            {% endfor %}
-          </ul>
-        </div>
-      </div>
+      <ul class="mcp-scope__list">
+        {% for item in manifest.exposed %}
+        <li><svg class="mcp-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>{{ item }}</span></li>
+        {% endfor %}
+      </ul>
       <div class="mcp-scope__foot">
         <p><strong>Anonymous and Read-Only.</strong> There's no sign-in, so every assistant gets the same public answers. It can't post, edit or see anyone's account. Business owners update their listings on Fergie itself.</p>
         <p><strong>Fair Ordering.</strong> {{ manifest.fairness }}</p>
