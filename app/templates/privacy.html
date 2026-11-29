@@ -1,26 +1,46 @@
 {% extends "base.html" %}
 {% block title %}Privacy & Consent · Fergie{% endblock %}
 {% block content %}
-<section class="privacy-page acct-prose">
-  <h1>Privacy &amp; Consent</h1>
+<div class="privacy-page">
+  <h1 class="page-heading">Privacy &amp; Consent</h1>
+  <p class="lede">Fergie works without an account. This page says what it records about visits, who can see it, and how to say no.</p>
 
-  <h2>What the Portal Stores About Your Visits</h2>
-  <p>This portal learns from everyone who uses it. That's how it shows the town what people look for and can't find.
-     It does that with as little personal data as it can:</p>
-  <ul>
-    <li><strong>What:</strong> searches, page views, contact clicks and shares: event types with a timestamp, not identities.</li>
-    <li><strong>Consent:</strong> your choice is stored in a <code>cb_consent</code> cookie for six months. Decline and nothing is logged. You can change it any time from the banner (clear cookies to see it again).</li>
-    <li><strong>Who sees it:</strong> businesses and the town see group-level counts, never who you are, never your personal details. Businesses see "23 people clicked through to your site", not names. If you're signed in, your visit also counts toward your neighbourhood's total, which a business sees only once 3 or more different residents from that neighbourhood have visited. A search term reaches a business only once 3 or more different people have used it.</li>
-    <li><strong>Your account:</strong> a display name, a username and a password (stored only as a hash). No email is collected. You can use the portal fully without an account.</li>
-  </ul>
+  <section aria-labelledby="pv-stores">
+    <h2 id="pv-stores">What the Portal Stores About Your Visits</h2>
+    <p>This portal learns from everyone who uses it. That's how it shows business owners how people find them and what they searched for. It does that with as little personal data as it can.</p>
+    <ul class="privacy-facts">
+      <li>
+        <h3>What</h3>
+        <p>Searches, page views, contact clicks and shares: event types with a timestamp, not identities.</p>
+      </li>
+      <li>
+        <h3>Consent</h3>
+        <p>Your choice is stored in a <code>cb_consent</code> cookie for six months. Decline and nothing is logged. You can change it any time from the banner (clear cookies to see it again).</p>
+      </li>
+      <li>
+        <h3>Who Sees It</h3>
+        <p>Businesses and the town see group-level counts, never who you are or your personal details. A business sees "23 people clicked through to your site", not names. If you're signed in, your visit also counts toward your neighbourhood's total, which a business sees only once 3 or more different residents from that neighbourhood have visited. A search term reaches a business only once 3 or more different people have used it.</p>
+      </li>
+      <li>
+        <h3>Your Account</h3>
+        <p>A display name, a username and a password (stored only as a hash). No email is collected. You can use the portal fully without an account.</p>
+      </li>
+    </ul>
+  </section>
 
-  <h2>The Consent Model</h2>
-  <p>First visit, small banner: accept or decline, six-month rolling window. The tracking is ours, it stays local, and it never leaves the town's own site. Every dataset it reads is listed in <a href="/data/manifest">the data manifest</a>.</p>
+  <section aria-labelledby="pv-consent">
+    <h2 id="pv-consent">The Consent Model</h2>
+    <p>On your first visit, a small banner asks you to accept or decline, for a rolling six months. The tracking is ours, it stays local, and it never leaves the town's own site. Every dataset the site reads is listed in <a href="/data/manifest">the data manifest</a>.</p>
+  </section>
 
-  <h2>Where the Facts Come From</h2>
-  <p>Every business fact on this site carries its source and its as-of date. Wrong? Correctable: claim the page, or suggest an edit. See <a href="/data/manifest">the manifest</a> for every dataset the site reads.</p>
+  <section aria-labelledby="pv-facts">
+    <h2 id="pv-facts">Where the Facts Come From</h2>
+    <p>Every business fact on this site shows its source and its as-of date. If something is wrong, claim the page or suggest an edit. If a reply on the Community Board shares someone's private details, report it and it's hidden until a moderator reviews it.</p>
+  </section>
 
-  <h2>Contact</h2>
-  <p>Questions about this policy can go on the <a href="/board">Community Board</a>.</p>
-</section>
+  <section aria-labelledby="pv-contact">
+    <h2 id="pv-contact">Contact</h2>
+    <p>Questions about this policy can go on the <a href="/board">Community Board</a>.</p>
+  </section>
+</div>
 {% endblock %}

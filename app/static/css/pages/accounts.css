@@ -1,6 +1,6 @@
 /* Page-group styles: accounts. Colours only from theme.css tokens. */
 .acct-page { max-width: none; margin: 1.5rem auto 2.5rem; }
-.acct-page h1, .acct-head h1, .acct-prose h1, .acct-dash h1 { font-family: var(--sans); }
+.acct-page h1, .acct-head h1, .acct-dash h1 { font-family: var(--sans); }
 .acct-card {
   max-width: 36rem; margin: 0 auto; padding: 2rem 2rem 1.75rem;
   background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
@@ -54,10 +54,19 @@
 .acct-form button { width: 100%; margin-top: 1.4rem; }
 
 /* privacy long-form */
-.acct-prose { max-width: 40rem; margin: 1.5rem auto 2.5rem; line-height: 1.7; }
-.acct-prose h2 { font-family: var(--serif); margin: 2rem 0 0.5rem; }
-.acct-prose ul { padding-left: 1.3rem; }
-.acct-prose li { margin: 0.6rem 0; }
+/* privacy page: same layout as Connect Your AI (left column, sans headings, card rows) */
+.privacy-page { max-width: 46rem; }
+.privacy-page > h1 { margin-top: 0; }
+.privacy-page h2 { margin: 2.4rem 0 0.7rem; }
+.privacy-page p { margin: 0 0 0.9rem; }
+.privacy-facts {
+  list-style: none; margin: 0 0 1rem; padding: 0;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+}
+.privacy-facts li { padding: 14px 18px; }
+.privacy-facts li + li { border-top: 1px solid var(--line); }
+.privacy-facts h3 { margin: 0 0 4px; font-family: var(--sans); font-size: 1rem; font-weight: 700; color: var(--text); }
+.privacy-facts p { margin: 0; line-height: 1.55; }
 
 /* error */
 .acct-error { max-width: 30rem; margin: 2.5rem auto; text-align: center; }
