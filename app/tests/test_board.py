@@ -24,14 +24,17 @@ def test_board_requires_resident_to_post(anon_client):
     assert "anon spam" not in anon_client.get("/board").get_data(as_text=True)
 
 
-def test_owner_role_cannot_post(owner_client):
-    """Only 'resident' role passes the gate: demo_owner gets refused too."""
+def test_owner_posts_still_go_through_review(owner_client, runtime_db):
+    """REQUIREMENTS.md: an owner is a resident who claimed a business, and
+    "their board posts and anything else they submit still go through review"."""
     r = owner_client.post(
         "/board/post",
-        data={"kind": "general", "title": "owner attempt", "body": "x"},
+        data={"kind": "general", "title": "Owner's notice", "body": "We're hiring for the holidays."},
     )
-    assert r.status_code == 403
-    assert "Only resident accounts can post" in r.get_data(as_text=True)
+    assert r.status_code == 302
+    mine = [p for p in runtime_db.posts_by_author("u_demo_owner") if p["title"] == "Owner's notice"]
+    assert mine and mine[0]["status"] == "pending"
+    assert any(i["kind"] == "post" and i["target_id"] == mine[0]["id"] for i in runtime_db.pending_queue_items())
 
 
 def test_post_goes_to_queue_then_public(base_env, fresh_app, resident_client, admin_client):

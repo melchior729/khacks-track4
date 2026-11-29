@@ -18,7 +18,7 @@ import re
 from datetime import date, timedelta
 from typing import Any
 
-from app.db import SEED_TODAY, Town, hours_week_table, now_tz, open_now, parse_seed_ts
+from app.db import Town, hours_week_table, now_tz, open_now, parse_seed_ts, today_local
 
 MAX_LIMIT = 25
 
@@ -169,6 +169,8 @@ def _source_label(source: str | None) -> str:
     s = str(source or "")
     if s.lower().startswith("verified owner"):
         return "Verified owner"  # drops the "· <user id>" suffix owner edits carry
+    if s.startswith("Fergie admin") or s.startswith("admin verification"):
+        return "Fergie admin"
     if s == "seed import":
         return "Original listing"
     return s.replace(" (fictional)", "")
@@ -373,9 +375,10 @@ class PublicSlice:
         free_only = _bool_arg(args, "free_only")
         words = _words(_text_arg(args, "query"))
         limit = _limit(args)
-        horizon = SEED_TODAY + timedelta(days=days)
+        today = today_local()
+        horizon = today + timedelta(days=days)
         events = []
-        for e in self._town.events_on_or_after(SEED_TODAY):
+        for e in self._town.events_on_or_after(today):
             if parse_seed_ts(e["starts"]).date() > horizon:
                 break
             if free_only and not e.get("is_free"):
@@ -383,7 +386,7 @@ class PublicSlice:
             if words and not _match_score(words, [(e.get("title"), 2), (e.get("description"), 1)]):
                 continue
             events.append(self._event(e))
-        return {"from": SEED_TODAY.isoformat(), "to": horizon.isoformat(),
+        return {"from": today.isoformat(), "to": horizon.isoformat(),
                 "count": len(events), "events": events[:limit]}
 
     def _event(self, e: dict) -> dict[str, Any]:

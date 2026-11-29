@@ -28,8 +28,9 @@ from flask import (
 import itsdangerous
 from werkzeug.middleware.proxy_fix import ProxyFix
 
+from app.analytics import business_insights
 from app.ask_fergie import ask_fergie, load_dotenv_if_present
-from app.db import SEED_TODAY, Town, now_iso, today_iso, parse_seed_ts
+from app.db import Town, now_iso, today_iso, today_local, parse_seed_ts
 from app.mcp_server import handle_mcp_request
 from app.public_slice import PublicSlice
 import app.search as search_mod
@@ -155,9 +156,15 @@ def load_session_user() -> None:
             # Sessions resolve roles from the live store, so they follow the
             # current seed even if the runtime store was rebound (tests,
             # data reload) after the cookie was minted.
-            user["roles"] = list(
-                (town.lookup_user(user["id"]) or {}).get("roles") or user["roles"]
-            )
+            roles = set((town.lookup_user(user["id"]) or {}).get("roles") or user["roles"])
+            # REQUIREMENTS.md: a business owner is a resident who has claimed
+            # a business, so owners keep every resident ability, and a
+            # resident an admin verifies becomes an owner.
+            if town.owned_business_ids(user["id"]):
+                roles.add("business_owner")
+            if "business_owner" in roles:
+                roles.add("resident")
+            user["roles"] = sorted(roles)
             g.user = user
 
 
@@ -189,8 +196,9 @@ def require_role(
 
     Strict: the signed-in account must genuinely hold the listed role(s) —
     ALL of them by default, or ANY of them with ``any_of=True`` (used where
-    two distinct account kinds are both legitimate, e.g. /edit). There is no
-    implicit role equivalence — a business_owner is not a resident.
+    two distinct account kinds are both legitimate, e.g. /edit). Roles are
+    resolved once per request in load_session_user, where a business owner
+    also counts as a resident.
 
     ``friendly=True`` returns an explanatory 403 for signed-in users with the
     wrong role instead of bouncing them to /login. Anonymous visitors always
@@ -795,7 +803,8 @@ def attribute_highlights(attrs, limit=5):
 # Field names in the "where the facts come from" table.
 _FIELD_LABELS = {"owner_content": "Owner's words", "attributes": "Know before you go", "website": "Website",
                  "social": "Social media", "hours": "Hours", "name": "Name", "address": "Address",
-                 "phone": "Phone", "category": "Category", "description": "Description"}
+                 "phone": "Phone", "category": "Category", "description": "Description",
+                 "booking_url": "Booking link", "hours_note": "Hours note"}
 
 
 # Source names as a visitor should read them. The data keeps the originals
@@ -804,13 +813,16 @@ _SOURCE_LABELS = {
     "Fergie Business Registry (fictional)": "Fergie Business Registry",
     "seed import": "Original listing",
     "verified owner": "Verified owner",
+    "admin verification": "Fergie admin",
+    "Fergie admin": "Fergie admin",
 }
 
 
 @app.template_filter("source_label")
 def source_label(value):
     v = str(value or "")
-    return _SOURCE_LABELS.get(v) or sentence(v.replace(" (fictional)", ""))
+    head = v.split(" · ", 1)[0]  # owner and admin edits carry "· <account id>": never shown
+    return _SOURCE_LABELS.get(v) or _SOURCE_LABELS.get(head) or sentence(head.replace(" (fictional)", ""))
 
 
 @app.template_filter("source_groups")
@@ -1107,7 +1119,7 @@ def business_detail(business_id: str):
 
 @app.get("/events")
 def events_page():
-    evs = _events_webcontext(town.events_on_or_after(SEED_TODAY))
+    evs = _events_webcontext(town.events_on_or_after(today_local()))
     is_admin = has_role("admin")
     mod = [(e, (e.get("moderation_status") or "approved") if is_admin else None) for e in evs]
     events_payload = []
@@ -1132,13 +1144,13 @@ def events_page():
         events=evs,
         moderation=mod,
         events_payload=events_payload,
-        today_iso=SEED_TODAY.isoformat(),
+        today_iso=today_local().isoformat(),
     )
 
 
 @app.get("/events/<event_id>")
 def event_detail(event_id: str):
-    e = town.get_event(event_id)
+    e = town.get_event(event_id, include_hidden=has_role("admin"))
     if not e:
         abort(404)
     ctx = _events_webcontext([e])[0]
@@ -1595,11 +1607,12 @@ def _inject_owner_links():
 
 
 def _is_verified_owner(business_id: str) -> bool:
-    if not g.user:
-        return False
-    return town.is_verified_owner(g.user["id"], business_id) or any(
-        r.get("business_id") == business_id for r in town.roles_for_user(g.user["id"])
-    )
+    return bool(g.user) and town.is_verified_owner(g.user["id"], business_id)
+
+
+def _can_manage(business_id: str) -> bool:
+    """Its verified owner, or an admin (who can edit anything)."""
+    return has_role("admin") or _is_verified_owner(business_id)
 
 
 @app.post("/business/<business_id>/update")
@@ -1607,8 +1620,8 @@ def _is_verified_owner(business_id: str) -> bool:
 def business_update_submit(business_id: str):
     if not town.get_business(business_id):
         abort(404)
-    if not _is_verified_owner(business_id):
-        return render_template("error.html", code=403, message="Only the verified owner can post updates for this business."), 403
+    if not _can_manage(business_id):
+        return render_template("error.html", code=403, message="Only the verified owner or an admin can post updates for this business."), 403
     text = (request.form.get("text") or "").strip()
     if not text or len(text) > 1000:
         flash("Update must be between 1 and 1,000 characters.", "error")
@@ -1623,8 +1636,8 @@ def business_update_submit(business_id: str):
 def business_deal_submit(business_id: str):
     if not town.get_business(business_id):
         abort(404)
-    if not _is_verified_owner(business_id):
-        return render_template("error.html", code=403, message="Only the verified owner can add deals for this business."), 403
+    if not _can_manage(business_id):
+        return render_template("error.html", code=403, message="Only the verified owner or an admin can add deals for this business."), 403
     text = (request.form.get("text") or "").strip()
     starts = (request.form.get("starts") or "").strip()
     ends = (request.form.get("ends") or "").strip()
@@ -1641,8 +1654,8 @@ def business_deal_submit(business_id: str):
 def business_comment_reply_submit(business_id: str):
     if not town.get_business(business_id):
         abort(404)
-    if not _is_verified_owner(business_id):
-        return render_template("error.html", code=403, message="Only the verified owner can reply to comments on this business."), 403
+    if not _can_manage(business_id):
+        return render_template("error.html", code=403, message="Only the verified owner or an admin can reply to comments on this business."), 403
     comment_key = (request.form.get("comment_key") or "").strip()
     text = (request.form.get("text") or "").strip()
     if not comment_key or not text or len(text) > 600:
@@ -1669,7 +1682,7 @@ def business_comment_submit(business_id: str):
         text=text,
         status="pending",
     )
-    town.enqueue(
+    town.add_queue_item(
         kind="comment",
         target_id=cid,
         business_id=business_id,
@@ -1709,7 +1722,7 @@ def claim_business(business_id: str):
     return redirect(url_for("business_detail", business_id=business_id))
 
 
-def _apply_edit_fields(business_id: str, fields: dict, user_id: str) -> list[dict]:
+def _apply_edit_fields(business_id: str, fields: dict, user_id: str, source: str | None = None) -> list[dict]:
     """Apply a dict of dotted-field -> value; only known, existing fields.
 
     Delegates to Town.apply_verified_owner_edit, which writes provenanced
@@ -1720,12 +1733,12 @@ def _apply_edit_fields(business_id: str, fields: dict, user_id: str) -> list[dic
     allowed = {f: v for f, v in fields.items() if f.split(".")[0] in allowed_roots}
     if not allowed:
         return []
-    return town.apply_verified_owner_edit(business_id, user_id, allowed)
+    return town.apply_verified_owner_edit(business_id, user_id, allowed, source=source)
 
 
 @app.post("/edit/<business_id>")
 @require_role(
-    ["resident", "business_owner"],
+    ["resident", "business_owner", "admin"],
     friendly="Only residents or verified business owners can suggest edits.",
     any_of=True,
 )
@@ -1757,9 +1770,7 @@ def edit_business(business_id: str):
             fields[f] = v
 
     note = (request.form.get("note") or "").strip()
-    is_owner = town.is_verified_owner(g.user["id"], business_id) or any(
-        r.get("business_id") == business_id for r in town.roles_for_user(g.user["id"])
-    )
+    is_owner = _can_manage(business_id)
     if not fields and (is_owner or not note):
         return render_template("business_detail.html", b=_business_context(business),
                                categories=town.categories, edit_error="Nothing to change."), 400
@@ -1768,7 +1779,8 @@ def edit_business(business_id: str):
     # recognises legacy seed business_roles; still own-business only).
     if is_owner:
         # C3: a verified owner's edits to their own business go LIVE now.
-        written = _apply_edit_fields(business_id, fields, g.user["id"])
+        written = _apply_edit_fields(business_id, fields, g.user["id"],
+                                     source=None if _is_verified_owner(business_id) else "Fergie admin")
         log_activity_now(event_type="business_edit_live", business_id=business_id)
         flash(
             "Saved live. Your edit is on the page with provenance: "
@@ -1801,6 +1813,17 @@ def _author_display(uid: str) -> str:
     return (user or {}).get("display_name") or uid
 
 
+def _queue_post_id(item: dict) -> str | None:
+    """The board post a queue item is about, for its View Post link."""
+    kind, target = item.get("kind"), item.get("target_id") or ""
+    if kind == "post":
+        return target
+    if kind in ("reply", "reported_reply"):
+        return ((item.get("payload") or {}).get("post_id")
+                or (town.find_reply(target) or {}).get("post_id"))
+    return None
+
+
 def _decorated_queue_items() -> list[dict]:
     items = town.pending_queue_items()
     return [
@@ -1808,7 +1831,8 @@ def _decorated_queue_items() -> list[dict]:
             **it,
             "submitted_by_name": _author_display(it.get("submitted_by") or ""),
             "business_name": (town.businesses.get(it.get("business_id")) or {}).get("name"),
-            "post": town.get_post(it.get("target_id") or "") if it.get("kind") in ("post", "reply") else None,
+            "post_id": _queue_post_id(it),
+            "group": QUEUE_GROUPS.get(it.get("kind"), it.get("kind")),
             "user_from_token": None,
         }
         for it in items
@@ -1836,25 +1860,62 @@ def queue_decide(queue_id: str, decision: str):
         flash("That item isn't pending anymore.", "error")
         return redirect(dest)
     _apply_queue_decision(updated, status, g.user["id"])
-    flash(f"{updated['kind'].capitalize()} {decision}d.", "ok")
+    flash(QUEUE_DONE.get((updated["kind"], decision)) or f"{queue_kind_label(updated['kind'])} {decision}d.", "ok")
     return redirect(dest)
+
+
+# What Approve and Reject mean for each kind of queue item, as the buttons
+# and the confirmation say it. Anything not listed is plain Approve / Reject.
+QUEUE_LABELS = {
+    "reported_reply": ("Remove Reply", "Keep Reply"),
+    "removal_request": ("Remove Listing", "Keep Listing"),
+    "correction_flag": ("Mark Fixed", "Dismiss"),
+}
+QUEUE_DONE = {
+    ("reported_reply", "approve"): "Reply removed.",
+    ("reported_reply", "reject"): "Report dismissed. The reply stays up.",
+    ("removal_request", "approve"): "Listing removed. Restore it from the admin dashboard if needed.",
+    ("removal_request", "reject"): "Request declined. The listing stays up.",
+    ("correction_flag", "approve"): "Marked fixed.",
+    ("correction_flag", "reject"): "Flag dismissed.",
+    ("edit", "approve"): "Edit approved. It's live on the page.",
+    ("claim", "approve"): "Claim approved. They're now the verified owner.",
+}
+QUEUE_GROUPS = {"correction_flag": "edit", "removal_request": "edit", "reported_reply": "reply"}
+
+
+@app.template_filter("queue_kind")
+def queue_kind_label(kind):
+    return {"reported_reply": "Reported Reply", "correction_flag": "Correction",
+            "removal_request": "Removal Request", "creator_work": "Creator Work"}.get(
+        kind, titlecase(str(kind or "").replace("_", " ")))
+
+
+@app.template_filter("queue_labels")
+def queue_labels(kind):
+    return QUEUE_LABELS.get(kind, ("Approve", "Reject"))
 
 
 def _apply_queue_decision(item: dict, status: str, reviewer_id: str) -> None:
     """Side effects when the admin approves or rejects a queue item."""
     kind = item.get("kind")
     target = item.get("target_id")
+    approved = status == "approved"
     if kind == "post":
         town.set_post_status(target, status, reviewer_id)
     elif kind == "reply":
-        with town._lock:
-            town._dbh.execute(
-                "UPDATE replies SET status = ?, reviewed_by = ? WHERE reply_id = ?",
-                (status if status == "approved" else "removed", reviewer_id, target),
-            )
-            town._dbh.commit()
+        town.set_reply_status(target, "approved" if approved else "removed", reviewer_id)
+    elif kind == "reported_reply":
+        if approved and target:  # the report is upheld: the reply comes down
+            town.set_reply_status(target, "removed", reviewer_id)
     elif kind == "comment":
         town.set_business_comment_status(target, status, reviewer_id)
+    elif kind == "event":
+        if target:  # seed items that only describe an event have nothing to publish
+            town.set_event_status(target, status, reviewer_id)
+    elif kind == "removal_request":
+        if approved and item.get("business_id"):
+            town.remove_business(item["business_id"], reviewer_id)
     elif kind == "claim" and status == "approved":
         town.set_verified_owner(item.get("business_id"), item.get("submitted_by"))
         with town._lock:
@@ -1870,7 +1931,7 @@ def _apply_queue_decision(item: dict, status: str, reviewer_id: str) -> None:
                 item["business_id"],
                 "claim.status",
                 "verified",
-                source=f"admin verification · {reviewer_id}",
+                source="Fergie admin",
                 as_of=today_iso(),
                 updated_by=reviewer_id,
             )
@@ -1878,31 +1939,116 @@ def _apply_queue_decision(item: dict, status: str, reviewer_id: str) -> None:
     elif kind == "edit" and status == "approved":
         fields = (item.get("payload") or {}).get("fields") or {}
         _apply_edit_fields(item.get("business_id"), fields, item.get("submitted_by") or reviewer_id)
-    # claim rejection / edit rejection: nothing to do beyond the queue mark
+    # correction flags and creator work: the admin fixes the page itself;
+    # the queue records the decision. Rejected claims and edits change nothing.
 
 
 @app.get("/admin")
 @require_role("admin", friendly="The admin dashboard is for admin accounts only.")
 def admin_stub():
-    return render_template("dashboard_admin.html", items=_decorated_queue_items())
+    removed = sorted(town.removed_businesses.values(), key=lambda b: (b.get("name") or "").lower())
+    return render_template("dashboard_admin.html", items=_decorated_queue_items(), removed=removed)
+
+
+# ---------------------------------------------------------------------------
+# Admin removals: an admin can take down anything (REQUIREMENTS.md, Roles).
+# Seed content is read-only JSON, so these record a decision that every read
+# applies (Town.set_status); nothing is deleted, and listings can be restored.
+# ---------------------------------------------------------------------------
+
+
+@app.post("/board/<post_id>/remove")
+@require_role("admin")
+def board_post_remove(post_id: str):
+    if not town.get_post(post_id):
+        abort(404)
+    town.set_post_status(post_id, "removed", g.user["id"])
+    flash("Post removed.", "ok")
+    return redirect(url_for("board_page"))
+
+
+@app.post("/board/<post_id>/replies/<reply_id>/remove")
+@require_role("admin")
+def board_reply_remove(post_id: str, reply_id: str):
+    reply = town.find_reply(reply_id)
+    if not reply or reply["post_id"] != post_id:
+        abort(404)
+    town.set_reply_status(reply_id, "removed", g.user["id"])
+    flash("Reply removed.", "ok")
+    return redirect(url_for("board_post_page", post_id=post_id) + "#replies")
+
+
+@app.post("/business/<business_id>/comments/remove")
+@require_role("admin")
+def business_comment_remove(business_id: str):
+    """Comments with the same words show once (merge_notes), so this removes
+    every comment on the business with those words."""
+    if not town.get_business(business_id):
+        abort(404)
+    key = " ".join(str(request.form.get("key") or "").split()).lower()
+    ids = [c["id"] for c in town.shoutouts_for(business_id)
+           if key and " ".join(str(c.get("text") or "").split()).lower() == key]
+    if not ids:
+        abort(404)
+    for cid in ids:
+        town.set_business_comment_status(cid, "removed", g.user["id"])
+    flash("Comment removed.", "ok")
+    return redirect(url_for("business_detail", business_id=business_id) + "#comments")
+
+
+@app.post("/events/<event_id>/remove")
+@require_role("admin")
+def event_remove(event_id: str):
+    if not town.get_event(event_id, include_hidden=True):
+        abort(404)
+    town.set_event_status(event_id, "removed", g.user["id"])
+    flash("Event removed.", "ok")
+    return redirect(url_for("events_page"))
+
+
+@app.post("/business/<business_id>/revoke")
+@require_role("admin")
+def business_revoke_owner(business_id: str):
+    if not town.get_business(business_id):
+        abort(404)
+    if not town.revoke_owners(business_id, g.user["id"]):
+        flash("This business has no verified owner.", "error")
+    else:
+        flash("Owner verification revoked. Their edits now go through review.", "ok")
+    return redirect(url_for("business_detail", business_id=business_id))
+
+
+@app.post("/business/<business_id>/remove")
+@require_role("admin")
+def business_remove(business_id: str):
+    if not town.remove_business(business_id, g.user["id"]):
+        abort(404)
+    flash("Listing removed. Restore it from the admin dashboard if needed.", "ok")
+    return redirect(url_for("business_directory"))
+
+
+@app.post("/business/<business_id>/restore")
+@require_role("admin")
+def business_restore(business_id: str):
+    if not town.restore_business(business_id):
+        abort(404)
+    flash("Listing restored.", "ok")
+    return redirect(url_for("business_detail", business_id=business_id))
 
 
 @app.get("/dashboard/owner/<business_id>")
-@require_role("business_owner", friendly="Owner dashboards are for verified business owners.")
-def owner_dashboard_stub(business_id: str):
+@require_role(["business_owner", "admin"], any_of=True,
+              friendly="Owner dashboards are for verified business owners.")
+def owner_dashboard(business_id: str):
     business = town.get_business(business_id)
     if not business:
         abort(404)
-    # server-side check beyond the decorator: must be the VERIFIED owner of
-    # THIS business (seed business_roles for legacy owners, verified_owners
-    # for resident-claimants promoted by an admin).
-    allowed = town.is_verified_owner(g.user["id"], business_id) or any(
-        r.get("business_id") == business_id for r in town.roles_for_user(g.user["id"])
-    )
-    if not allowed:
+    # Beyond the role: only the VERIFIED owner of THIS business, or an admin.
+    if not _can_manage(business_id):
         flash("You're not the verified owner of that business.", "error")
         return redirect(url_for("business_detail", business_id=business_id))
-    return render_template("dashboard_owner.html", business_id=business_id, business_name=business["name"])
+    return render_template("dashboard_owner.html", business_id=business_id,
+                           business_name=business["name"], i=business_insights(town, business_id))
 
 
 # ---------------------------------------------------------------------------
@@ -1960,7 +2106,7 @@ def sitemap_xml():
     ]
     for bid in sorted(town.businesses):
         urls.append(f"{root}/business/{bid}")
-    for e in town.events_on_or_after(SEED_TODAY):
+    for e in town.events_on_or_after(today_local()):
         urls.append(f"{root}/events/{e['id']}")
     for p in town.approved_posts():
         urls.append(f"{root}/board/{p['id']}")

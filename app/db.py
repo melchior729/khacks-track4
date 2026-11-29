@@ -57,6 +57,12 @@ def now_tz() -> datetime:
     return datetime.now(TZ)
 
 
+def today_local() -> date:
+    """Today in Fergie (America/Toronto). Events count from here, so a past
+    event never shows as upcoming."""
+    return now_tz().date()
+
+
 def now_iso() -> str:
     """ISO local time in the town timezone, e.g. 2026-11-27T21:44:03."""
     return now_tz().replace(microsecond=0).isoformat()
@@ -133,6 +139,13 @@ def _apply_overlay(business: dict, overlay: dict) -> dict:
 
 
 
+def _queue_payload(raw: str | None) -> dict | None:
+    payload = json.loads(raw) if raw else None
+    if payload and "proposed" in payload and "fields" not in payload:
+        payload["fields"] = payload["proposed"]  # seed edits call it "proposed"
+    return payload
+
+
 class Town:
     """The town of Fergie: read-only seed data + runtime SQLite overlays."""
 
@@ -164,6 +177,12 @@ class Town:
         self._dbh.execute("PRAGMA journal_mode=WAL")
         self._init_schema()
         self._seed_review_queue()
+        # Listings an admin removed stay out of every list, search and page.
+        # The originals are kept so an admin can restore them.
+        self.removed_businesses: dict[str, dict] = {}
+        for bid, status in self.statuses("business").items():
+            if status == "removed" and bid in self.businesses:
+                self.removed_businesses[bid] = self.businesses.pop(bid)
 
     # -- helpers -----------------------------------------------------------
 
@@ -207,7 +226,57 @@ class Town:
                     item.get("reviewed_by"),
                 ),
             )
+        # Seed content still waiting on a moderator gets a queue item too, so
+        # nothing pending is out of an admin's reach.
+        backlog = []
+        covered = {i.get("reply_id") for i in self.review_queue_seed if i.get("reply_id")}
+        for p in self.seed_posts:
+            if p.get("status") == "pending":
+                backlog.append(("post", p["id"], None, p.get("author_user_id"), p.get("title"), p.get("created")))
+        for r in self.seed_replies:
+            if r.get("status") == "hidden_pending_review" and r.get("id") not in covered:
+                backlog.append(("reply", r["id"], None, r.get("author_user_id"), "Reply held for review", r.get("created")))
+        for c in self.shoutouts:
+            if c.get("status") == "pending":
+                backlog.append(("comment", c["id"], c.get("business_id"), c.get("author_user_id"), c.get("text"), c.get("created")))
+        for e in self.events.values():
+            if e.get("moderation_status") == "pending":
+                venue = e.get("venue") or {}
+                bid = venue.get("id") if venue.get("kind") == "business" else None
+                backlog.append(("event", e["id"], bid, None, e.get("title"), None))
+        for kind, target, bid, by, note, created in backlog:
+            self._execute(
+                "INSERT OR IGNORE INTO queue_items "
+                "(queue_id, kind, target_id, business_id, submitted_by, note, status, created_at) "
+                "VALUES (?,?,?,?,?,?,'pending',?)",
+                (f"sq_{target}", kind, target, bid, by, (note or "")[:200], created or "2026-11-20T09:00"),
+            )
         self._commit()
+
+    # -- moderation decisions ------------------------------------------------
+    # Seed posts, replies, comments, events and listings are read-only JSON.
+    # An admin's decision about any of them is stored here and applied on
+    # every read, so seed and site-made content moderate the same way.
+
+    def set_status(self, kind: str, item_id: str, status: str, reviewed_by: str | None = None) -> None:
+        self._execute(
+            "INSERT INTO status_overrides (kind, item_id, status, reviewed_by, reviewed_at) "
+            "VALUES (?,?,?,?,?) ON CONFLICT (kind, item_id) DO UPDATE SET "
+            "status = excluded.status, reviewed_by = excluded.reviewed_by, reviewed_at = excluded.reviewed_at",
+            (kind, item_id, status, reviewed_by, now_iso()),
+        )
+        self._commit()
+
+    def clear_status(self, kind: str, item_id: str) -> None:
+        self._execute("DELETE FROM status_overrides WHERE kind = ? AND item_id = ?", (kind, item_id))
+        self._commit()
+
+    def statuses(self, kind: str) -> dict[str, str]:
+        with self._lock:
+            rows = self._dbh.execute(
+                "SELECT item_id, status FROM status_overrides WHERE kind = ?", (kind,)
+            ).fetchall()
+        return {r["item_id"]: r["status"] for r in rows}
 
     def _init_schema(self) -> None:
         schema = {
@@ -382,6 +451,18 @@ class Town:
                     results_count INTEGER
                 )
             """,
+            # An admin's decision about a seed item (read-only JSON) or a site
+            # item: posts, replies, comments, events, listings, owners.
+            "status_overrides": """
+                CREATE TABLE IF NOT EXISTS status_overrides (
+                    kind TEXT NOT NULL,
+                    item_id TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    reviewed_by TEXT,
+                    reviewed_at TEXT NOT NULL,
+                    PRIMARY KEY (kind, item_id)
+                )
+            """,
         }
         for ddl in schema.values():
             self._execute(ddl)
@@ -481,6 +562,9 @@ class Town:
         merged = {p["id"]: p for p in self.seed_posts}
         for p in self._runtime_posts():
             merged[p["id"]] = p
+        for pid, status in self.statuses("post").items():
+            if pid in merged:
+                merged[pid] = {**merged[pid], "status": status}
         posts = list(merged.values())
         posts.sort(key=lambda p: p.get("created") or "", reverse=True)
         return posts
@@ -538,8 +622,26 @@ class Town:
             "UPDATE board_posts SET status = ?, reviewed_by = ? WHERE post_id = ?",
             (status, reviewed_by, post_id),
         )
-        self._commit()
-        return cur.rowcount > 0
+        self.set_status("post", post_id, status, reviewed_by)  # covers seed posts too
+        return cur.rowcount > 0 or any(p["id"] == post_id for p in self.seed_posts)
+
+    def set_reply_status(self, reply_id: str, status: str, reviewed_by: str | None = None) -> None:
+        self._execute(
+            "UPDATE replies SET status = ?, reviewed_by = ? WHERE reply_id = ?",
+            (status, reviewed_by, reply_id),
+        )
+        self.set_status("reply", reply_id, status, reviewed_by)
+
+    def find_reply(self, reply_id: str) -> "dict | None":
+        """{"id", "post_id"} for a seed or site reply, whatever its status."""
+        for r in self.seed_replies:
+            if r.get("id") == reply_id:
+                return {"id": reply_id, "post_id": r.get("post_id")}
+        with self._lock:
+            row = self._dbh.execute(
+                "SELECT post_id FROM replies WHERE reply_id = ?", (reply_id,)
+            ).fetchone()
+        return {"id": reply_id, "post_id": row["post_id"]} if row else None
 
     def create_reply(
         self,
@@ -564,10 +666,12 @@ class Town:
     def replies_for(self, post_id: str, include_pending: bool = False) -> list[dict]:
         """Approved replies for a post (seed + runtime), oldest first."""
         out: list[dict] = []
+        decided = self.statuses("reply")
         for r in self.seed_replies:
             if r.get("post_id") != post_id:
                 continue
-            if not include_pending and r.get("status") not in ("approved", "visible"):
+            status = decided.get(r.get("id")) or r.get("status")
+            if not include_pending and status not in ("approved", "visible"):
                 continue
             out.append(
                 {
@@ -578,7 +682,7 @@ class Town:
                     "author_user_id": r.get("author_user_id"),
                     "text": r.get("text"),
                     "created": r.get("created"),
-                    "status": r.get("status"),
+                    "status": status,
                 }
             )
         sql = "SELECT * FROM replies WHERE post_id = ?"
@@ -726,7 +830,7 @@ class Town:
                 "business_id": r["business_id"],
                 "submitted_by": r["submitted_by"],
                 "note": r["note"],
-                "payload": json.loads(r["payload_json"]) if r["payload_json"] else None,
+                "payload": _queue_payload(r["payload_json"]),
                 "status": r["status"],
                 "created_at": r["created_at"],
                 "reviewed_by": r["reviewed_by"],
@@ -783,6 +887,19 @@ class Town:
             (business_id, user_id, now_iso()),
         )
         self._commit()
+        self.clear_status("owner", f"{business_id}:{user_id}")  # a new verification undoes a revoke
+
+    def revoke_owners(self, business_id: str, revoked_by: str) -> list[str]:
+        """Admin clears every owner's verification for one business."""
+        ids = self.verified_owner_ids(business_id)
+        for uid in ids:
+            self.set_status("owner", f"{business_id}:{uid}", "revoked", revoked_by)
+        self._execute("DELETE FROM verified_owners WHERE business_id = ?", (business_id,))
+        self._commit()
+        self.write_overlay(business_id, "claim.status", "unclaimed", source="Fergie admin",
+                           as_of=today_iso(), updated_by=revoked_by)
+        self.overlay_cache.pop(business_id, None)
+        return ids
 
     def verified_owner_ids(self, business_id: str) -> list[str]:
         """User ids that are verified owners of this business.
@@ -801,7 +918,8 @@ class Town:
             if r.get("business_id") == business_id and r.get("role") == "owner":
                 if claim.get("status") == "verified":
                     ids.append(r["user_id"])
-        return sorted({i for i in ids if i})
+        revoked = {k for k, v in self.statuses("owner").items() if v == "revoked"}
+        return sorted({i for i in ids if i and f"{business_id}:{i}" not in revoked})
 
     def is_verified_owner(self, user_id: str | None, business_id: str) -> bool:
         if not user_id:
@@ -856,7 +974,7 @@ class Town:
         }
 
     def apply_verified_owner_edit(
-        self, business_id: str, updated_by: str, fields: dict
+        self, business_id: str, updated_by: str, fields: dict, source: str | None = None
     ) -> list[dict]:
         """Verified-owner live edit: write overlay rows, return provenance.
 
@@ -866,7 +984,7 @@ class Town:
         """
         written: list[dict] = []
         as_of = today_iso()
-        source = f"verified owner · {updated_by}"
+        source = source or f"verified owner · {updated_by}"
         for field, value in (fields or {}).items():
             value_text = value if isinstance(value, str) else json.dumps(value)
             self.write_overlay(
@@ -980,12 +1098,13 @@ class Town:
     def events_on_or_after(self, day: date) -> list[dict]:
         """Approved seed events on/after a date, soonest first."""
         out = []
+        decided = self.statuses("event")
         for e in self.events.values():
             try:
                 starts = parse_seed_ts(e["starts"])
             except (KeyError, ValueError):
                 continue
-            if (e.get("moderation_status") or "approved") != "approved":
+            if self.event_status(e, decided) != "approved":
                 continue
             if starts.date() >= day:
                 out.append(e)
@@ -993,15 +1112,30 @@ class Town:
         return out
 
     def upcoming_events(self, days: int = 7) -> list[dict]:
-        """Approved events between SEED_TODAY and SEED_TODAY + days."""
-        horizon = SEED_TODAY + timedelta(days=days)
+        """Approved events from today to today + days."""
+        today = today_local()
+        horizon = today + timedelta(days=days)
         return [
-            e for e in self.events_on_or_after(SEED_TODAY)
+            e for e in self.events_on_or_after(today)
             if parse_seed_ts(e["starts"]).date() <= horizon
         ]
 
-    def get_event(self, event_id: str) -> "dict | None":
-        return self.events.get(event_id)
+    def event_status(self, e: dict, decided: dict | None = None) -> str:
+        decided = self.statuses("event") if decided is None else decided
+        return decided.get(e.get("id")) or e.get("moderation_status") or "approved"
+
+    def set_event_status(self, event_id: str, status: str, reviewed_by: str | None = None) -> None:
+        self.set_status("event", event_id, status, reviewed_by)
+
+    def get_event(self, event_id: str, include_hidden: bool = False) -> "dict | None":
+        """An approved event; pending, rejected and removed ones only for admins."""
+        e = self.events.get(event_id)
+        if not e:
+            return None
+        status = self.event_status(e)
+        if status != "approved" and not include_hidden:
+            return None
+        return {**e, "moderation_status": status}
 
     def all_notices_sorted(self) -> list[dict]:
         return sorted(self.notices, key=lambda x: x.get("issued") or "", reverse=True)
@@ -1024,9 +1158,11 @@ class Town:
         q = (q or "").lower()
         if not q:
             return []
+        decided = self.statuses("event")
         out = [
             e for e in self.events.values()
-            if q in ((e.get("title") or "") + " " + (e.get("description") or "")).lower()
+            if self.event_status(e, decided) == "approved"
+            and q in ((e.get("title") or "") + " " + (e.get("description") or "")).lower()
         ]
         out.sort(key=lambda e: e["starts"])
         return out
@@ -1073,7 +1209,24 @@ class Town:
         for r in self.business_roles:
             if r.get("user_id") == user_id and r.get("business_id") not in ids:
                 ids.append(r["business_id"])
-        return ids
+        return [b for b in ids if b in self.businesses and self.is_verified_owner(user_id, b)]
+
+    # -- listings an admin removed -------------------------------------------
+
+    def remove_business(self, business_id: str, removed_by: str) -> bool:
+        if business_id not in self.businesses:
+            return False
+        self.set_status("business", business_id, "removed", removed_by)
+        self.removed_businesses[business_id] = self.businesses.pop(business_id)
+        return True
+
+    def restore_business(self, business_id: str) -> bool:
+        b = self.removed_businesses.pop(business_id, None)
+        if not b:
+            return False
+        self.clear_status("business", business_id)
+        self.businesses[business_id] = b
+        return True
 
     def create_business_update(self, business_id: str, author_user_id: str, text: str) -> str:
         uid = self.next_id("upd")
@@ -1194,12 +1347,14 @@ class Town:
             "UPDATE business_comments SET status = ?, reviewed_by = ? WHERE comment_id = ?",
             (status, reviewed_by, comment_id),
         )
-        self._commit()
+        self.set_status("comment", comment_id, status, reviewed_by)  # covers seed comments too
 
     def shoutouts_for(self, business_id: str) -> list[dict]:
+        decided = self.statuses("comment")
         out = [
             dict(s) for s in self.shoutouts
-            if s.get("business_id") == business_id and s.get("status") == "approved"
+            if s.get("business_id") == business_id
+            and (decided.get(s.get("id")) or s.get("status")) == "approved"
         ]
         with self._lock:
             rows = self._dbh.execute(
@@ -1413,8 +1568,11 @@ def provenance_for_fact(business: dict, field: str) -> "dict | None":
     the seed provenance.
     """
     ov = business.get("_overlay_fields") or {}
-    if field in ov:
-        row = ov[field]
+    # An edit to part of a fact ("address.street", "owner_content.text")
+    # makes the whole fact the editor's; the newest edit wins.
+    rows = [r for k, r in ov.items() if k == field or k.startswith(field + ".")]
+    if rows:
+        row = max(rows, key=lambda r: (r.get("as_of") or "", r.get("updated_at") or ""))
         return {"source": row["source"], "as_of": row["as_of"], "overlay": True}
     root = field.split(".")[0]
     for src in business.get("sources") or []:
@@ -1425,8 +1583,8 @@ def provenance_for_fact(business: dict, field: str) -> "dict | None":
 def fact_provenance_rows(business: dict, fields: "list[str] | None" = None) -> list[dict]:
     """Provenance rows for the key page facts, or an explicit field list."""
     if fields is None:
-        fields = ["name", "address", "phone", "category", "hours",
-                  "description", "owner_content", "attributes"]
+        fields = ["name", "address", "phone", "website", "booking_url", "category", "hours",
+                  "hours_note", "description", "owner_content", "attributes"]
     out = []
     for f in fields:
         p = provenance_for_fact(business, f)

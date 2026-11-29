@@ -71,6 +71,11 @@
       share.addEventListener("click", function () {
         var url = location.origin + location.pathname;
         var label = share.querySelector("[data-share-label]");
+        var page = document.querySelector("[data-business-id]");
+        if (window.fergieBeacon && page) {
+          window.fergieBeacon({ event_type: "share", action: navigator.share ? "share_sheet" : "copy_link",
+                                business_id: page.getAttribute("data-business-id"), path: location.pathname });
+        }
         if (navigator.share) {
           navigator.share({ title: share.getAttribute("data-share-title"), url: url }).catch(function () {});
         } else if (navigator.clipboard) {

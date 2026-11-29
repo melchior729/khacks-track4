@@ -209,7 +209,7 @@
         const venueStr = e.venue ? ` · ${esc(e.venue)}` : "";
         const freeBadge = e.is_free ? ` <span class="badge badge--free">Free</span>` : "";
         const modBadge = (e.mod && e.mod !== "approved") ? ` <span class="badge badge--pending">${esc(e.mod.charAt(0).toUpperCase() + e.mod.slice(1))}</span>` : "";
-        const adminBtn = layout.dataset.isAdmin === "1" ? ` · <button type="button" class="admin-remove" title="Admin removal (DB pass pending)">Remove</button>` : "";
+        const adminBtn = layout.dataset.isAdmin === "1" ? ` · <form method="post" action="/events/${encodeURIComponent(e.id)}/remove" class="admin-remove-form"><button type="submit" class="admin-remove" data-confirm="Do you want to remove this event? It disappears from the calendar for everyone.">Remove</button></form>` : "";
         const desc = e.description ? `<p class="wo-event__desc">${esc(e.description)}</p>` : "";
         return `
           <li class="wo-event">

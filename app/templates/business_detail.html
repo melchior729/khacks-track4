@@ -15,7 +15,7 @@
 {%- set updates = (b.updates or [])|sort(attribute='created', reverse=true) -%}
 {%- set shoutouts = b.shoutouts|merge_notes -%}
 {%- set is_admin = g.user and 'admin' in g.user.roles -%}
-<article class="business-page biz-page">
+<article class="business-page biz-page" data-business-id="{{ b.id }}">
   <header class="biz-head">
     <div class="biz-head__main">
       <p class="kicker biz-kicker">{{ b.category_name or b.category|replace('-', ' ')|titlecase }}
@@ -36,15 +36,15 @@
 
     <ul class="biz-actions" aria-label="Quick actions">
       {% if b.phone %}
-      <li><a href="tel:{{ b.phone|replace(' ', '') }}" class="contact-beacon" data-beacon="contact_click" data-business="{{ b.id }}">
+      <li><a href="tel:{{ b.phone|replace(' ', '') }}" class="contact-beacon" data-beacon="call" data-business="{{ b.id }}">
         <span class="biz-actions__ring"><svg class="biz-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2"/></svg></span>Call</a></li>
       {% endif %}
       {% if b.map_link %}
-      <li><a href="{{ b.map_link }}" target="_blank" rel="noopener">
+      <li><a href="{{ b.map_link }}" target="_blank" rel="noopener" class="contact-beacon" data-beacon="directions" data-business="{{ b.id }}">
         <span class="biz-actions__ring"><svg class="biz-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 12 12 22 3 12z"/><path d="M9 14v-2a2 2 0 0 1 2-2h4M13 8l2 2-2 2"/></svg></span>Directions</a></li>
       {% endif %}
       {% if b.website %}
-      <li><a href="{{ b.website }}" target="_blank" rel="noopener" class="contact-beacon" data-beacon="contact_click" data-business="{{ b.id }}">
+      <li><a href="{{ b.website }}" target="_blank" rel="noopener" class="contact-beacon" data-beacon="website" data-business="{{ b.id }}">
         <span class="biz-actions__ring"><svg class="biz-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></span>Website</a></li>
       {% endif %}
       <li hidden data-share-item><button type="button" data-share data-share-title="{{ b.name|titlecase }}">
@@ -119,23 +119,23 @@
             {% if b.phone %}
             <li>
               <svg class="biz-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2"/></svg>
-              <div class="biz-rows__main"><span class="visually_hidden">Phone: </span><a href="tel:{{ b.phone|replace(' ', '') }}" class="contact-beacon" data-beacon="contact_click" data-business="{{ b.id }}">{{ b.phone|phone }}</a></div>
+              <div class="biz-rows__main"><span class="visually_hidden">Phone: </span><a href="tel:{{ b.phone|replace(' ', '') }}" class="contact-beacon" data-beacon="call" data-business="{{ b.id }}">{{ b.phone|phone }}</a></div>
             </li>
             {% endif %}
             {% if b.website or b.social or b.booking_url %}
             <li>
               <svg class="biz-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
               <div class="biz-rows__main">
-                {% if b.website %}<span class="visually_hidden">Website: </span><a href="{{ b.website }}" target="_blank" rel="noopener" class="contact-beacon" data-beacon="contact_click" data-business="{{ b.id }}">{{ b.website|domain }}</a>{% endif %}
+                {% if b.website %}<span class="visually_hidden">Website: </span><a href="{{ b.website }}" target="_blank" rel="noopener" class="contact-beacon" data-beacon="website" data-business="{{ b.id }}">{{ b.website|domain }}</a>{% endif %}
                 {% if b.booking_url %}
                 <span class="biz-rows__sub">
-                  <a href="{{ b.booking_url }}" target="_blank" rel="noopener" class="contact-beacon" data-beacon="contact_click" data-business="{{ b.id }}">Book online</a>
+                  <a href="{{ b.booking_url }}" target="_blank" rel="noopener" class="contact-beacon" data-beacon="booking" data-business="{{ b.id }}">Book online</a>
                 </span>
                 {% endif %}
                 {% if b.social %}
                 <ul class="biz-social" aria-label="Social media">
                   {% for name, link in b.social.items() %}
-                  <li><a href="{{ link }}" target="_blank" rel="noopener" class="contact-beacon biz-social__link" data-beacon="contact_click" data-business="{{ b.id }}" aria-label="{{ {'facebook': 'Facebook', 'instagram': 'Instagram'}.get(name, name|sentence) }}" title="{{ {'facebook': 'Facebook', 'instagram': 'Instagram'}.get(name, name|sentence) }}">
+                  <li><a href="{{ link }}" target="_blank" rel="noopener" class="contact-beacon biz-social__link" data-beacon="social" data-business="{{ b.id }}" aria-label="{{ {'facebook': 'Facebook', 'instagram': 'Instagram'}.get(name, name|sentence) }}" title="{{ {'facebook': 'Facebook', 'instagram': 'Instagram'}.get(name, name|sentence) }}">
                     {%- if name == 'facebook' -%}
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M24 12a12 12 0 1 0-13.9 11.9v-8.4H7.1V12h3V9.4c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12z"/></svg>
                     {%- elif name == 'instagram' -%}
@@ -160,7 +160,7 @@
               <p class="biz-deals__text">{{ d.text }}</p>
               <p class="biz-deals__meta">
                 {%- if d.starts and d.ends %}{{ d.starts|nicedate }} to {{ d.ends|nicedate }}{% elif d.ends %}Until {{ d.ends|nicedate }}{% endif %}
-                {%- if d.url %}{% if d.starts or d.ends %} · {% endif %}<a href="{{ d.url }}" target="_blank" rel="noopener" class="contact-beacon" data-beacon="contact_click" data-business="{{ b.id }}">Details</a>{% endif -%}
+                {%- if d.url %}{% if d.starts or d.ends %} · {% endif %}<a href="{{ d.url }}" target="_blank" rel="noopener" class="contact-beacon" data-beacon="deal" data-business="{{ b.id }}">Details</a>{% endif -%}
               </p>
             </li>
             {% endfor %}
@@ -248,7 +248,7 @@
         <li class="biz-comment">
           <span class="biz-comment__avatar" aria-hidden="true">{{ s.initial }}</span>
           <div class="biz-comment__body">
-            <p class="biz-comment__meta"><strong class="biz-comment__author">{{ s.author_line }}</strong> <time datetime="{{ s.created }}">{{ s.created|nicedate }}</time>{% if is_admin %} · <button type="button" class="admin-remove" title="Admin removal (DB pass pending)">Remove</button>{% endif %}</p>
+            <p class="biz-comment__meta"><strong class="biz-comment__author">{{ s.author_line }}</strong> <time datetime="{{ s.created }}">{{ s.created|nicedate }}</time>{% if is_admin %} · <form method="post" action="/business/{{ b.id }}/comments/remove" class="admin-remove-form"><input type="hidden" name="key" value="{{ s.key }}"><button type="submit" class="admin-remove" data-confirm="Do you want to remove this comment?">Remove</button></form>{% endif %}</p>
             <p class="biz-comment__text">{{ s.text }}</p>
             {% set oreplies = b.comment_replies.get(s.key) or [] %}
             {% for rep in oreplies %}
@@ -361,7 +361,7 @@
     <div class="biz-grid2">
       <div class="portal-card claim-zone">
         <h2 id="manage-h" class="biz-title-row">Business Details <span class="badge badge--approved">{{ 'Admin' if is_admin and not b.viewer_is_verified_owner else 'Verified owner' }}</span></h2>
-        <p class="muted biz-edit-note">Saved live as verified owner.</p>
+        <p class="muted biz-edit-note">Saved live as {{ 'an admin' if is_admin and not b.viewer_is_verified_owner else 'verified owner' }}. <a href="/dashboard/owner/{{ b.id }}">See Your Page's Traffic</a></p>
         <form method="post" action="/edit/{{ b.id }}" class="edit-form">
           <label for="ef-desc">Description</label>
           <textarea id="ef-desc" name="field_description" rows="3">{{ b.description or '' }}</textarea>
@@ -432,9 +432,9 @@
           <p class="muted biz-card-sub">Remove this listing or clear its owner verification.</p>
           <div class="acct-qactions">
             {% if b.claim_status == 'verified' %}
-            <button type="button" class="btn btn--secondary btn--small" data-confirm="Do you want to revoke this owner's verification?">Revoke Owner</button>
+            <form method="post" action="/business/{{ b.id }}/revoke" class="admin-remove-form"><button type="submit" class="btn btn--secondary btn--small" data-confirm="Do you want to revoke this owner's verification? Their edits will go through review again.">Revoke Owner</button></form>
             {% endif %}
-            <button type="button" class="btn btn--danger btn--small" data-confirm="Do you want to delete this listing? This action cannot be undone.">Delete Listing</button>
+            <form method="post" action="/business/{{ b.id }}/remove" class="admin-remove-form"><button type="submit" class="btn btn--danger btn--small" data-confirm="Do you want to remove this listing? It disappears from Fergie until you restore it from the admin dashboard.">Remove Listing</button></form>
           </div>
         </div>
         {% endif %}

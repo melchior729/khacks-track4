@@ -1,0 +1,64 @@
+/* Owner dashboard (/dashboard/owner/<id>): one business's traffic and leads.
+   One series per chart, so one colour (the primary); text stays in text inks. */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.od-back { margin: 0 0 6px; }
+.od-back a { font-weight: 600; text-decoration: none; }
+.od-back a:hover { text-decoration: underline; }
+.od .admin-stats { margin-bottom: 8px; }
+.od .admin-stat dt { font-size: 1rem; }
+.od-def { margin: 0 0 20px; }
+.od-card { margin: 0 0 16px; }
+.od-card h2 { font-family: var(--sans); font-size: 1.15rem; margin: 0 0 14px; }
+.od-note { margin: 12px 0 0; }
+
+/* weekly bars: thin columns, rounded tops on a shared baseline, 2px gaps */
+.od-chart {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 2px;
+  height: 180px; align-items: end;
+}
+.od-chart__col { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
+.od-chart__bar {
+  display: block; margin: 0 18%; min-height: 2px;
+  background: var(--primary); border-radius: 4px 4px 0 0; outline-offset: 2px;
+}
+.od-chart__bar:hover, .od-chart__bar:focus-visible { opacity: 0.8; }
+.od-chart__bar:hover::after, .od-chart__bar:focus-visible::after {
+  content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 6px); z-index: 2;
+  transform: translateX(-50%); width: max-content; max-width: 16rem;
+  padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--text); font-size: 1rem; line-height: 1.35;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12); pointer-events: none;
+}
+.od-chart__col:first-child .od-chart__bar::after { left: 0; transform: none; }
+.od-chart__col:last-child .od-chart__bar::after { left: auto; right: 0; transform: none; }
+.od-chart__x {
+  position: absolute; top: calc(100% + 6px); left: 0; white-space: nowrap;
+  font-size: 1rem; color: var(--text-soft);
+}
+.od-chart { border-bottom: 1px solid var(--line); margin-bottom: 34px; }
+
+.od-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 0 0 16px; }
+.od-grid .od-card { margin: 0; }
+
+.od-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.od-list li { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: baseline; }
+.od-list__label { font-weight: 600; }
+.od-list__num { font-variant-numeric: tabular-nums; text-align: right; }
+.od-list__num small { color: var(--text-soft); font-size: 1rem; }
+.od-list__meter { grid-column: 1 / -1; height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+.od-list__meter span { display: block; height: 100%; border-radius: 4px; background: var(--primary); }
+.od-busy { margin: 14px 0 0; }
+
+.od-terms { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.od-terms li {
+  padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface);
+  font-weight: 600;
+}
+.od-terms span { margin-left: 6px; color: var(--text-soft); font-weight: 400; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 44rem) {
+  .od-grid { grid-template-columns: 1fr; }
+  .od-chart { height: 140px; }
+}

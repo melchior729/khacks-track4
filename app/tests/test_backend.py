@@ -1,0 +1,207 @@
+"""The backend behind every form and admin button on the site: roles as
+REQUIREMENTS.md defines them, every kind of queue item, admin removals, owner
+revocation, the owner dashboard, and events counted from the real date."""
+import csv
+from datetime import date
+
+import pytest
+
+import app.app as app_mod
+import app.db as db_mod
+from app.analytics import business_insights
+from app.public_slice import PublicSlice
+from app.tests.conftest import sign_in
+
+
+def _pending(town, kind, target=None, business_id=None):
+    for it in town.pending_queue_items():
+        if it["kind"] == kind and (target is None or it["target_id"] == target) \
+                and (business_id is None or it["business_id"] == business_id):
+            return it
+    raise AssertionError(f"no pending {kind} {target or business_id}")
+
+
+def _unclaimed(town):
+    return next(b for b in town.businesses.values()
+                if (b.get("claim") or {}).get("status") in (None, "unclaimed"))
+
+
+# --- roles ------------------------------------------------------------------
+
+def test_resident_comment_is_queued_not_a_crash(resident_client, runtime_db):
+    r = resident_client.post("/business/bannock-bakehouse/comment", data={"text": "Best tarts in town."})
+    assert r.status_code == 302
+    item = _pending(runtime_db, "comment", business_id="bannock-bakehouse")
+    assert item["note"] == "Best tarts in town."
+
+
+def test_owner_keeps_resident_abilities(owner_client, runtime_db):
+    """An owner is a resident who claimed a business: they can comment and
+    claim a second business, and both still wait for review."""
+    assert owner_client.post("/business/pizza-corners/comment", data={"text": "Great slices."}).status_code == 302
+    _pending(runtime_db, "comment", business_id="pizza-corners")
+    other = _unclaimed(runtime_db)
+    assert owner_client.post(f"/claim/{other['id']}", data={"note": "I bought it in October."}).status_code == 302
+    _pending(runtime_db, "claim", business_id=other["id"])
+
+
+def test_admin_edits_go_live_and_never_show_an_account_id(admin_client, runtime_db):
+    r = admin_client.post("/edit/pizza-corners", data={"field_hours_note": "Open late Fridays"})
+    assert r.status_code == 302
+    b = runtime_db.get_business("pizza-corners")
+    assert b["hours_note"] == "Open late Fridays"
+    page = admin_client.get("/business/pizza-corners").get_data(as_text=True)
+    assert "Fergie admin" in page and "u_demo_admin" not in page
+    assert admin_client.post("/business/pizza-corners/update", data={"text": "New oven."}).status_code == 302
+
+
+def test_owner_edit_source_hides_the_owner_id(owner_client):
+    owner_client.post("/edit/bannock-bakehouse", data={"field_hours_note": "Tarts out at 9"})
+    page = owner_client.get("/business/bannock-bakehouse").get_data(as_text=True)
+    assert "Verified owner" in page and "u_demo_owner" not in page
+
+
+# --- the review queue: every kind does what its button says ---------------------
+
+def test_seed_edit_approval_applies_the_proposed_change(admin_client, runtime_db):
+    item = _pending(runtime_db, "edit", business_id="lucky-dragon")
+    assert item["payload"]["fields"] == {"website": "https://lucky-dragon.example"}
+    admin_client.post(f"/queue/{item['id']}/approve")
+    assert runtime_db.get_business("lucky-dragon")["website"] == "https://lucky-dragon.example"
+
+
+def test_reported_reply_remove_and_keep(admin_client, runtime_db):
+    reports = [i for i in runtime_db.pending_queue_items() if i["kind"] == "reported_reply" and i["target_id"]]
+    keep, remove = reports[0], reports[1]
+    for it in (keep, remove):
+        post = runtime_db.find_reply(it["target_id"])["post_id"]
+        assert it["target_id"] in {r["id"] for r in runtime_db.replies_for(post)}
+    page = admin_client.get("/queue").get_data(as_text=True)
+    assert "Remove Reply" in page and "Keep Reply" in page
+    admin_client.post(f"/queue/{keep['id']}/reject")
+    admin_client.post(f"/queue/{remove['id']}/approve")
+    kept_post = runtime_db.find_reply(keep["target_id"])["post_id"]
+    gone_post = runtime_db.find_reply(remove["target_id"])["post_id"]
+    assert keep["target_id"] in {r["id"] for r in runtime_db.replies_for(kept_post)}
+    assert remove["target_id"] not in {r["id"] for r in runtime_db.replies_for(gone_post)}
+
+
+def test_seed_pending_post_and_comment_wait_then_publish(admin_client, anon_client, runtime_db):
+    assert anon_client.get("/board/post_027").status_code == 404
+    admin_client.post(f"/queue/{_pending(runtime_db, 'post', 'post_027')['id']}/approve")
+    assert anon_client.get("/board/post_027").status_code == 200
+
+    comment = _pending(runtime_db, "comment", "so_089")
+    bid = comment["business_id"]
+    assert "so_089" not in {c["id"] for c in runtime_db.shoutouts_for(bid)}
+    admin_client.post(f"/queue/{comment['id']}/approve")
+    assert "so_089" in {c["id"] for c in runtime_db.shoutouts_for(bid)}
+
+
+def test_events_moderate_and_hidden_ones_stay_hidden(admin_client, anon_client, runtime_db):
+    assert anon_client.get("/events/evt_044").status_code == 404  # rejected
+    assert admin_client.get("/events/evt_044").status_code == 200
+    assert "evt_044" not in {e["id"] for e in runtime_db.search_events("crypto")}
+    assert anon_client.get("/events/evt_042").status_code == 404  # pending
+    admin_client.post(f"/queue/{_pending(runtime_db, 'event', 'evt_042')['id']}/approve")
+    assert anon_client.get("/events/evt_042").status_code == 200
+
+
+def test_removal_request_takes_the_listing_down(admin_client, anon_client, runtime_db):
+    item = _pending(runtime_db, "removal_request", business_id="second-look-vintage")
+    admin_client.post(f"/queue/{item['id']}/approve")
+    assert anon_client.get("/business/second-look-vintage").status_code == 404
+
+
+# --- admin removals ----------------------------------------------------------------
+
+def test_admin_removes_posts_replies_comments_and_events(admin_client, anon_client, runtime_db):
+    post = runtime_db.approved_posts()[0]["id"]
+    reply = next(p for p in runtime_db.approved_posts() if runtime_db.replies_for(p["id"]))
+    reply_id = runtime_db.replies_for(reply["id"])[0]["id"]
+    comment = runtime_db.shoutouts_for("bannock-bakehouse")[0]
+    event = runtime_db.events_on_or_after(date(2026, 1, 1))[0]["id"]
+
+    admin_client.post(f"/board/{post}/remove")
+    admin_client.post(f"/board/{reply['id']}/replies/{reply_id}/remove")
+    admin_client.post("/business/bannock-bakehouse/comments/remove", data={"key": comment["text"]})
+    admin_client.post(f"/events/{event}/remove")
+
+    assert anon_client.get(f"/board/{post}").status_code == 404
+    assert reply_id not in {r["id"] for r in runtime_db.replies_for(reply["id"])}
+    assert comment["id"] not in {c["id"] for c in runtime_db.shoutouts_for("bannock-bakehouse")}
+    assert anon_client.get(f"/events/{event}").status_code == 404
+
+
+@pytest.mark.parametrize("who", ["demo_resident", "demo_owner"])
+def test_removal_routes_refuse_non_admins(fresh_app, runtime_db, who):
+    c = fresh_app.test_client()
+    sign_in(c, who)
+    post = runtime_db.approved_posts()[0]["id"]
+    for path in (f"/board/{post}/remove", "/events/evt_001/remove", "/business/bannock-bakehouse/remove",
+                 "/business/bannock-bakehouse/revoke", "/business/bannock-bakehouse/restore"):
+        assert c.post(path).status_code == 403, path
+    assert runtime_db.get_post(post)["status"] == "approved"
+    assert runtime_db.get_business("bannock-bakehouse")
+
+
+def test_remove_and_restore_a_listing(admin_client, anon_client, runtime_db):
+    admin_client.post("/business/pizza-corners/remove")
+    assert anon_client.get("/business/pizza-corners").status_code == 404
+    assert "Pizza Corners" not in anon_client.get("/business?q=pizza").get_data(as_text=True)
+    names = [b["name"] for b in PublicSlice(runtime_db).call_tool("search_businesses", {"query": "pizza"})["businesses"]]
+    assert "Pizza Corners" not in names
+    assert "pizza-corners" not in db_mod.Town().businesses  # survives a restart
+    assert "Pizza Corners" in admin_client.get("/admin").get_data(as_text=True)
+
+    admin_client.post("/business/pizza-corners/restore")
+    assert anon_client.get("/business/pizza-corners").status_code == 200
+
+
+def test_revoked_owner_loses_live_edits(admin_client, fresh_app, runtime_db):
+    admin_client.post("/business/bannock-bakehouse/revoke")
+    assert not runtime_db.is_verified_owner("u_demo_owner", "bannock-bakehouse")
+    owner = fresh_app.test_client()
+    sign_in(owner, "demo_owner")
+    owner.post("/edit/bannock-bakehouse", data={"field_hours_note": "Should wait for review"})
+    assert runtime_db.get_business("bannock-bakehouse").get("hours_note") != "Should wait for review"
+    _pending(runtime_db, "edit", business_id="bannock-bakehouse")
+    assert owner.get("/dashboard/owner/bannock-bakehouse").status_code == 302
+
+
+# --- owner dashboard -------------------------------------------------------------------
+
+def test_owner_dashboard_access(owner_client, resident_client, admin_client):
+    page = owner_client.get("/dashboard/owner/bannock-bakehouse")
+    assert page.status_code == 200 and "Page Views" in page.get_data(as_text=True)
+    assert owner_client.get("/dashboard/owner/pizza-corners").status_code == 302  # not theirs
+    assert resident_client.get("/dashboard/owner/bannock-bakehouse").status_code == 403
+    assert admin_client.get("/dashboard/owner/pizza-corners").status_code == 200
+
+
+def test_insights_count_only_visitors_who_accepted_cookies(runtime_db):
+    today = date(2026, 11, 20)
+    i = business_insights(runtime_db, "bannock-bakehouse", today=today)
+    with open(db_mod.SEED_DIR + "/activity.csv", newline="") as fh:
+        rows = [r for r in csv.DictReader(fh) if r["business_id"] == "bannock-bakehouse"
+                and r["event"] == "page_view" and "2026-08-23" <= r["timestamp"][:10] <= "2026-11-20"]
+    accepted = sum(1 for r in rows if r["consent"] == "accepted")
+    assert 0 < i["views"] == accepted < len(rows)
+    assert sum(w["views"] for w in i["weeks"]) <= i["views"]
+    assert all(s["count"] >= 2 for s in i["searches"])
+
+
+def test_live_page_views_count_for_the_owner(runtime_db, anon_client, monkeypatch):
+    before = business_insights(runtime_db, "bannock-bakehouse")["views"]
+    monkeypatch.setattr(app_mod, "_consent_ok", lambda: True)  # this visitor accepted cookies
+    anon_client.post("/api/activity", json={"event_type": "page_view", "business_id": "bannock-bakehouse"})
+    after = business_insights(runtime_db, "bannock-bakehouse")["views"]
+    assert after == before + 1
+
+
+# --- events count from the real date ----------------------------------------------------
+
+def test_upcoming_events_start_today(runtime_db, monkeypatch):
+    monkeypatch.setattr(db_mod, "today_local", lambda: date(2026, 12, 7))
+    days = [e["starts"][:10] for e in runtime_db.upcoming_events(days=30)]
+    assert days and min(days) >= "2026-12-07"

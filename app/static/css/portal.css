@@ -123,6 +123,7 @@ button, input[type="submit"] { font: inherit; }
   display: inline; min-height: 0; padding: 0; border: 0; background: none;
   color: var(--text-faint); font: 600 0.86rem/1 var(--sans); cursor: pointer;
 }
+.admin-remove-form { display: inline; margin: 0; }
 .admin-remove:hover { background: none; border: 0; color: var(--error); text-decoration: underline; }
 /* centered confirmation modal for remove/delete actions */
 .confirm-dialog {

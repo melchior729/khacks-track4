@@ -36,7 +36,7 @@
   <p class="wo-actions">
     {% if e.rsvp_url %}<a href="{{ e.rsvp_url }}" target="_blank" rel="noopener" class="btn btn--warm contact-beacon" data-beacon="contact_click">RSVP</a>{% endif %}
     {% if e.online_url and e.attendance_mode == 'online' %}<a href="{{ e.online_url }}" target="_blank" rel="noopener" class="btn btn--secondary">Join Online</a>{% endif %}
-    {% if g.user and 'admin' in g.user.roles %}<button type="button" class="btn btn--danger btn--small" title="Admin removal (DB pass pending)">Remove Event</button>{% endif %}
+    {% if g.user and 'admin' in g.user.roles %}<form method="post" action="/events/{{ e.id }}/remove" class="admin-remove-form"><button type="submit" class="btn btn--danger btn--small" data-confirm="Do you want to remove this event? It disappears from the calendar for everyone.">Remove Event</button></form>{% endif %}
   </p>
   {% endif %}
 </article>

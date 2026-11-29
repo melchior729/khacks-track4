@@ -12,25 +12,26 @@
   <ul class="stack-list queue-list acct-queue">
     {% for it in items %}
     <li class="queue-item acct-qitem queue-item--{{ it.kind }}">
-      <p><span class="badge badge--{{ it.kind }}">{{ it.kind|replace('_',' ')|titlecase }}</span>
+      <p><span class="badge badge--{{ it.kind }}">{{ it.kind|queue_kind }}</span>
         <strong>{{ it.note }}</strong></p>
       <p class="muted">
         Submitted by {{ it.submitted_by_name }} · {{ it.created_at|nicedatetime }}
         {% if it.business_name %} · <a href="/business/{{ it.business_id }}">{{ it.business_name }}</a>{% endif %}
-        {% if it.kind in ('post', 'reply') and it.post %} · <a href="/board/{{ it.target_id }}">View Post</a>{% endif %}
+        {% if it.post_id %} · <a href="/board/{{ it.post_id }}">View Post</a>{% endif %}
+        {% if it.kind == 'event' and it.target_id %} · <a href="/events/{{ it.target_id }}">View Event</a>{% endif %}
       </p>
       {% if it.kind == 'edit' and it.payload and it.payload.fields %}
-      <p class="mono">Proposed: {% for f, v in it.payload.fields.items() %}{{ f }} = “{{ v|truncate(80) }}”{% if not loop.last %}, {% endif %}{% endfor %}</p>
+      <p class="mono">Proposed: {% for f, v in it.payload.fields.items() %}{{ f }} = “{{ v|string|truncate(80) }}”{% if not loop.last %}, {% endif %}{% endfor %}</p>
       {% endif %}
-      {% if it.kind == 'post' and it.post and it.post.status != 'approved' %}
-      <p class="muted">Post status: {{ it.post.status|titlecase }}</p>
+      {% if it.kind == 'reported_reply' and it.payload and it.payload.snapshot %}
+      <p class="muted">Reported reply: “{{ it.payload.snapshot|truncate(200) }}”</p>
       {% endif %}
       <div class="acct-qactions">
       <form method="post" action="/queue/{{ it.id }}/approve" class="queue-actions">
-        <button type="submit" class="btn btn--approve">Approve</button>
+        <button type="submit" class="btn btn--approve">{{ (it.kind|queue_labels)[0] }}</button>
       </form>
       <form method="post" action="/queue/{{ it.id }}/reject" class="queue-actions">
-        <button type="submit" class="btn btn--reject btn--secondary">Reject</button>
+        <button type="submit" class="btn btn--reject btn--secondary">{{ (it.kind|queue_labels)[1] }}</button>
       </form>
       </div>
     </li>

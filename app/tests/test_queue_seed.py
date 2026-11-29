@@ -17,7 +17,10 @@ from sqlite3 import connect  # noqa: E402
 import app.db as db_mod  # from conftest's sys.path bootstrap  # noqa: E402
 from app.db import Town  # noqa: E402
 
-PENDING_SEEDS = 17
+# 17 pending items in review_queue.json, plus seed content still waiting on a
+# moderator with no queue item of its own: 6 posts, 11 business comments and
+# 2 events (the one held reply already has a reported-reply item).
+PENDING_SEEDS = 17 + 6 + 11 + 2
 DECIDED_SEEDS = 30
 
 
@@ -48,17 +51,15 @@ def test_seed_backlog_fresh_town_queue(monkeypatch, tmp_path):
     kinds = {it["kind"] for it in pending}
     assert kinds == {
         "claim", "edit", "correction_flag", "removal_request",
-        "event", "creator_work", "reported_reply",
+        "event", "creator_work", "reported_reply", "post", "comment",
     }, sorted(kinds)
 
     # pending_queue_items sorts by created_at ASC: the oldest pending seed
     # (by "submitted", with file order as tie-break) has to come first.
-    seq = {rq["id"]: i for i, rq in enumerate(town.review_queue_seed)}
-    oldest = min(
-        (rq for rq in town.review_queue_seed if rq["status"] == "pending"),
-        key=lambda rq: (rq["submitted"], seq[rq["id"]]),
-    )
-    assert pending[0]["id"] == "sq_" + oldest["id"]
+    # The queue now also holds seed posts, comments and events, so check the
+    # order itself: oldest first throughout.
+    stamps = [it["created_at"] for it in pending]
+    assert stamps == sorted(stamps)
 
     con = connect(dbfile)
     try:
@@ -68,7 +69,7 @@ def test_seed_backlog_fresh_town_queue(monkeypatch, tmp_path):
         ).fetchone()
     finally:
         con.close()
-    assert total == 47 and decided == DECIDED_SEEDS
+    assert total == 66 and decided == DECIDED_SEEDS  # 47 seed queue + 19 seed backlog
 
 
 def test_seed_backlog_reboot_no_duplicates(monkeypatch, tmp_path):
@@ -113,6 +114,6 @@ def test_seed_backlog_reboot_no_duplicates(monkeypatch, tmp_path):
         ).fetchone()
     finally:
         con.close()
-    assert total == 52            # 47 seed + 5 runtime
+    assert total == 71            # 47 seed queue + 19 seed backlog + 5 runtime
     assert decided == DECIDED_SEEDS + 5
-    assert seed_rows == 47
+    assert seed_rows == 66

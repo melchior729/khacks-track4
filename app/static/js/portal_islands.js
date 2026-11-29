@@ -66,6 +66,9 @@
     }
   }
 
+  // Other page scripts log through this too, so the consent gate is in one place.
+  window.fergieBeacon = function (payload) { beacon("/api/activity", payload); };
+
   function beacon(url, payload) {
     if (!consentAllowed()) return; // consent gate: no log without a yes
     payload.visitor_id = visitorId();
