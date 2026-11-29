@@ -1,11 +1,13 @@
 """Ask Fergie: a plain-language question box over the read-only public slice.
 
-The model (Spur AI, OpenAI-compatible) can only call the same seven read-only
-tools the MCP server offers, so it sees exactly what an anonymous visitor's AI
-would see. With no key, or if Spur is slow or down, the box falls back to the
-slice's own search so a question never dead-ends.
+The model (Claude Haiku through the Anthropic API when ANTHROPIC_API_KEY is set,
+otherwise an OpenAI-compatible provider such as Spur AI when SPUR_API_KEY is set)
+can only call the same seven read-only tools the MCP server offers, so it sees
+exactly what an anonymous visitor's AI would see. With no key, or if the model
+is slow or down, the box falls back to the slice's own search so a question
+never dead-ends.
 
-Questions are answered, never stored. Standard library only.
+Questions are answered, never stored.
 """
 from __future__ import annotations
 
