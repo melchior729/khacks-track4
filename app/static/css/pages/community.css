@@ -1,13 +1,85 @@
 /* Page-group styles: community. Colours only from theme.css tokens. */
+.board-dir .page-heading { margin-bottom: 0.4rem; }
+.board-dir__head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px 24px; margin-bottom: 0.2rem; }
+.board-dir__cta { margin: 0.2rem 0 0; }
+.board-dir[aria-busy="true"] .board-list { opacity: 0.55; transition: opacity 120ms ease; }
+.board-dir .linklike {
+  display: inline; min-height: 0; padding: 0; border: 0; background: none;
+  color: var(--primary); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer;
+}
+.board-dir .linklike:hover { background: none; color: var(--primary-hover); }
+.board-dir .linklike:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
 .board-page { padding-top: 1.5rem; padding-bottom: 0.5rem; max-width: 52rem; }
 .board-head h1, .board-post h1, .board-post-form h1 { margin-bottom: 0.4rem; }
 .board-cta { margin: 0 0 0.5rem; }
 
 .board-list, .board-mine { list-style: none; margin: 0; padding: 0; }
-.board-list > li, .board-mine > li { margin: 0 0 14px; }
-.board-list p, .board-mine p { margin: 0 0 0.4rem; }
-.board-list > li > :last-child, .board-mine > li > :last-child { margin-bottom: 0; }
+.board-mine > li { margin: 0 0 14px; }
+.board-mine p { margin: 0 0 0.4rem; }
+.board-mine > li > :last-child { margin-bottom: 0; }
 .mine-pending h2 { font-family: var(--sans); font-size: 1.15rem; margin: 1rem 0 0.7rem; }
+
+/* Option 1: Feed (~46rem) + quiet right sidebar with compact single-line Nextdoor cards */
+.board-layout { display: grid; grid-template-columns: minmax(0, 1fr) 19rem; gap: 24px; align-items: start; }
+.board-main { min-width: 0; }
+.board-list { display: grid; gap: 12px; }
+.board-card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px;
+}
+.board-card__head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.board-avatar {
+  flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
+  background: var(--surface-2); border: 1px solid var(--line); color: var(--primary); font-weight: 700; font-size: 0.88rem;
+}
+.board-card__meta { flex: 1; min-width: 0; font-size: 0.9rem; color: var(--text-soft); }
+.board-card__meta strong { color: var(--text); font-weight: 700; }
+.board-card__title { font-family: var(--sans); font-size: 1.15rem; font-weight: 700; line-height: 1.3; margin: 0 0 4px; }
+.board-card__title a, .board-card__title a:visited { color: var(--text); text-decoration: none; }
+.board-card__title a:hover { color: var(--primary); text-decoration: underline; }
+.board-card__body {
+  margin: 0; color: var(--text-soft); font-size: 0.98rem; line-height: 1.48;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.board-card__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.board-act, .board-act:visited {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 34px; min-height: 0; padding: 0 12px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--text-soft);
+  font: 600 0.86rem/1 var(--sans); text-decoration: none; cursor: pointer; white-space: nowrap;
+}
+.board-act:hover { border-color: var(--primary); color: var(--primary); background: var(--bg); }
+.board-ic { display: block; width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+.board-rail { display: grid; gap: 14px; position: sticky; top: 20px; }
+.board-rail__card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+.board-rail__card h2 { font-family: var(--sans); font-size: 1.05rem; font-weight: 700; margin: 0 0 6px; }
+.board-rail__card p { margin: 0 0 12px; font-size: 0.92rem; color: var(--text-soft); }
+.board-rail__btn { width: 100%; justify-content: center; }
+.board-rail__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.board-rail__list a, .board-rail__list a:visited {
+  display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; margin: 0 -8px;
+  border-radius: 8px; color: var(--text-soft); text-decoration: none; font-size: 0.92rem;
+}
+.board-rail__list a:hover { background: var(--bg); color: var(--primary); }
+.board-rail__list a[aria-current="page"] { background: var(--primary-soft); color: var(--primary); font-weight: 700; }
+.board-rail__list strong { color: var(--text); font-variant-numeric: tabular-nums; }
+.board-rail__pager {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line-soft);
+}
+.board-rail__step, .board-rail__step:visited {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 0 12px;
+  border-radius: 9px; border: 1px solid var(--line); background: var(--surface); color: var(--text);
+  font: 600 0.89rem/1 var(--sans); text-decoration: none; white-space: nowrap;
+}
+a.board-rail__step:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-soft); }
+.board-rail__step[aria-disabled="true"] { opacity: 0.42; cursor: default; }
+.board-rail__page { font-size: 0.89rem; color: var(--text-soft); font-variant-numeric: tabular-nums; }
+@media (max-width: 56rem) {
+  .board-layout { grid-template-columns: 1fr; }
+  .board-rail { position: static; }
+}
 .board-kicker { font-size: 0.9rem; color: var(--text-soft); display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.5rem; }
 .board-kicker .muted { margin: 0; }
 .board-title { font-family: var(--sans); font-size: 1.25rem; font-weight: 700; line-height: 1.3; margin: 0 0 0.4rem; }
@@ -26,22 +98,65 @@
 /* the per-reply "Reply" toggle needs JS that is not present; inline reply forms stay visible */
 .board-page .reply-toggle { display: none; }
 
-.board-post .board-body { font-size: 1.1rem; max-width: 42rem; white-space: pre-line; margin: 0.4rem 0 1rem; }
-.board-post > .board-meta { margin: 0 0 0.3rem; }
-.board-back { display: inline-block; margin: 0.6rem 0 0.4rem; font-weight: 600; }
+.board-post .board-meta { margin: 0 0 0.8rem; }
+.board-post .board-body { font-size: 1.08rem; max-width: 48rem; white-space: pre-line; margin: 0 0 1rem; }
+.board-back { display: inline-block; margin: 0 0 0.8rem; font-weight: 600; text-decoration: none; }
+.board-back:hover { text-decoration: underline; }
 
-.replies { margin-top: 1.6rem; padding-top: 1rem; border-top: 1px solid var(--line); }
-.replies h2 { font-size: 1.5rem; }
+/* Reddit-style flat threaded replies */
+.replies { margin-top: 1.6rem; padding-top: 1.2rem; border-top: 1px solid var(--line); }
+.replies h2 { font-family: var(--sans); font-size: 1.15rem; font-weight: 700; margin: 0 0 14px; }
 .reply-root, .reply-children { list-style: none; margin: 0; padding: 0; }
-.reply { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; margin: 0 0 10px; }
-.reply p { margin: 0 0 0.3rem; }
-.reply-children { margin-top: 10px; padding-left: 14px; border-left: 3px solid var(--line); }
-.reply-children .reply { background: var(--bg); }
-.reply-meta { font-size: 0.92rem; }
-.replies form.reply-form { margin-top: 0.8rem; }
-.replies form.reply-form h3 { font-size: 1.15rem; margin: 0 0 0.3rem; }
-.replies form.reply-form textarea { min-height: 6rem; margin-bottom: 0.7rem; }
-.replies > form.reply-form { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+.reply-root { display: grid; gap: 16px; }
+.reply__row { display: flex; gap: 10px; align-items: flex-start; }
+.reply__avatar {
+  flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; margin-top: 2px;
+  background: var(--surface-2); border: 1px solid var(--line); color: var(--primary); font-weight: 700; font-size: 0.89rem;
+}
+.reply__body { flex: 1; min-width: 0; }
+.reply__meta { margin: 0 0 3px; font-size: 0.9rem; color: var(--text-soft); }
+.reply__meta strong { color: var(--text); font-weight: 700; }
+.reply__text { margin: 0; font-size: 1rem; line-height: 1.5; color: var(--text); }
+.reply-children {
+  margin: 10px 0 0 13px; padding-left: 18px;
+  border-left: 2px solid var(--line); display: grid; gap: 14px;
+}
+.reply-children:hover { border-left-color: var(--primary); }
+
+.reply-inline { margin: 6px 0 0; }
+.reply-inline > summary, .reply-action, .reply-action:visited {
+  display: inline-block; list-style: none; cursor: pointer;
+  font-size: 0.88rem; font-weight: 700; color: var(--text-soft); text-decoration: none;
+}
+.reply-inline > summary::-webkit-details-marker { display: none; }
+.reply-inline > summary:hover, .reply-action:hover { color: var(--primary); }
+
+.reply-prompt, .reply-prompt:visited {
+  display: flex; align-items: center; width: 100%; height: 48px; padding: 0 16px; margin: 0 0 22px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 24px;
+  color: var(--text-faint); text-decoration: none; font-size: 1rem;
+}
+.reply-prompt:hover { border-color: var(--primary); color: var(--text-soft); }
+
+.reply-composer {
+  width: 100%; margin: 0 0 22px; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 14px; overflow: hidden;
+}
+.reply-composer--nested { margin: 8px 0 0; }
+.reply-composer textarea {
+  display: block; width: 100%; max-width: none; border: 0; border-radius: 0;
+  background: transparent; margin: 0; padding: 12px 16px; min-height: 4.5rem;
+}
+.reply-composer textarea:focus, .reply-composer textarea:focus-visible { outline: none; border: 0; }
+.reply-composer__foot { display: flex; justify-content: flex-end; gap: 8px; padding: 0 12px 10px; }
+
+/* Reddit-style collapsed comment bar that expands on click/focus */
+.reply-composer--expand { border-radius: 24px; transition: border-radius 120ms ease; }
+.reply-composer--expand textarea { min-height: 48px; height: 48px; resize: none; overflow: hidden; transition: min-height 120ms ease; }
+.reply-composer--expand .reply-composer__foot { display: none; }
+.reply-composer--expand:focus-within { border-radius: 14px; }
+.reply-composer--expand:focus-within textarea { min-height: 6.5rem; height: auto; resize: vertical; overflow: auto; }
+.reply-composer--expand:focus-within .reply-composer__foot { display: flex; }
 
 /* new-post form */
 .board-form { margin-top: 1rem; }

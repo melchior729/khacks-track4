@@ -1,25 +1,119 @@
 {% extends "base.html" %}
-{% block title %}Notices · Fergie{% endblock %}
+{% from "_notice_icon.html" import notice_icon %}
+{% block title %}Town Notices · Fergie{% endblock %}
+{% block head_extra %}<script src="/static/js/directory.js" defer></script>{% endblock %}
 {% block content %}
-<div class="wo-page">
-  <h1>Town notices</h1>
-  <p class="lede">Official notices from the Town of Fergie — closures, outages, water work.</p>
+<section class="wo-page notices-dir" data-dir-root>
+  <h1 class="page-heading">Town Notices</h1>
+  <p class="lede">Official notices from the Town of Fergie: closures, outages, water work and advisories.</p>
+
+  {%- macro notice_url(sort_to=sort, active_to=only_active, kind_to=kind, q_to=q, page_to=1, per_to=per) -%}
+    {%- set default_sort = 'match' if q_to else 'newest' -%}
+    {%- set s = 'newest' if (sort_to == 'match' and not q_to) else sort_to -%}
+    {{ url_for('notices_page', q=q_to or None, kind=kind_to or None, active=1 if active_to else None,
+               sort=None if s == default_sort else s,
+               per=None if per_to == page_sizes[0] else per_to,
+               page=None if page_to == 1 else page_to) }}
+  {%- endmacro %}
+
+  <form class="search-form" action="/notices" method="get" role="search">
+    <label class="visually_hidden" for="notices-q">Search town notices</label>
+    <input id="notices-q" type="search" name="q" value="{{ q or '' }}" placeholder="Street, neighbourhood or keyword">
+    {% if kind %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}
+    {% if only_active %}<input type="hidden" name="active" value="1">{% endif %}
+    {% if sort not in ('newest', 'match') %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
+    {% if per != page_sizes[0] %}<input type="hidden" name="per" value="{{ per }}">{% endif %}
+    <button type="submit">Search</button>
+  </form>
+
+  <nav aria-label="Filter by notice type">
+    <ul class="chips">
+      <li><a href="{{ notice_url(kind_to=None, q_to=None) }}" {% if not kind and not q %}aria-current="page"{% endif %}>All ({{ all_count }})</a></li>
+      {% for k in kinds %}
+      <li><a class="wo-chip-ic" href="{{ notice_url(kind_to=k.id, q_to=None) }}" {% if kind == k.id %}aria-current="page"{% endif %}>{{ notice_icon(k.id, 'wo-notice__ic wo-notice__ic--sm') }}{{ k.name }}</a></li>
+      {% endfor %}
+    </ul>
+  </nav>
+
+  <div class="biz-toolbar">
+    <div class="biz-toolbar__sort">
+      <span class="biz-toolbar__label" id="notice-sort-label">Sort</span>
+      <ul class="biz-seg" aria-labelledby="notice-sort-label">
+        {% for key, label in sort_options.items() %}
+        <li><a href="{{ notice_url(sort_to=key) }}" {% if sort == key %}aria-current="true"{% endif %}>{{ label }}</a></li>
+        {% endfor %}
+      </ul>
+    </div>
+    <a class="biz-switch" href="{{ notice_url(active_to=not only_active) }}" role="switch" aria-checked="{{ 'true' if only_active else 'false' }}">
+      Active only
+      <span class="biz-switch__track" aria-hidden="true"><span class="biz-switch__dot"></span></span>
+    </a>
+    <p class="biz-toolbar__count" aria-live="polite"><strong>{{ total }}</strong> {{ 'notice' if total == 1 else 'notices' }}</p>
+  </div>
+
+  {% if active_kind or only_active or q %}
+  <p class="biz-filter-note">Showing
+    {%- if active_kind %} <strong>{{ active_kind }}</strong> notices{% else %} notices{% endif %}
+    {%- if only_active %} that are <strong>currently active</strong>{% endif %}
+    {%- if q %} matching <strong>“{{ q }}”</strong>{% endif %}.</p>
+  {% endif %}
+
   {% if notices %}
   <ul class="wo-notices notice-list">
     {% for n in notices %}
-    <li class="portal-card wo-notice{% if n.severity in ('full','major','block','multi-block') %} wo-notice--alert{% endif %}">
-      <p class="wo-notice__head"><span class="badge badge--{{ n.severity }}">{{ n.kind|replace('_',' ') }}</span>
-        {% if n.street %}<strong>{{ n.street }}</strong>{% endif %}
-        {% if n.neighbourhood %}<span class="muted">· {{ n.neighbourhood|replace('-',' ') }}</span>{% endif %}</p>
-      <p class="wo-notice__text">{{ n.text }}</p>
-      <p class="wo-notice__meta">Issued {{ n.issued }}
-        {% if n.resolved %}· resolved {{ n.resolved }}{% elif n.expires %}· expected clear by {{ n.expires }}{% endif %}
-        · {{ n.source }}</p>
+    <li class="portal-card wo-notice{% if n.is_alert %} wo-notice--alert{% endif %}{% if not n.is_active %} wo-notice--resolved{% endif %}">
+      <span class="wo-notice__icon" aria-hidden="true">{{ notice_icon(n.kind) }}</span>
+      <div class="wo-notice__body">
+        <div class="wo-notice__top">
+          <h2 class="portal-card__heading wo-notice__title">
+            <a class="dir-link" href="/notices/{{ n.id }}">{{ n.title }}</a>
+          </h2>
+          <div class="wo-notice__badges">
+            {% if n.is_active %}<span class="badge badge--open">Active</span>{% endif %}
+            <span class="badge badge--{{ n.severity }}">{{ n.kind_label }}</span>
+          </div>
+        </div>
+        <p class="wo-notice__text">{{ n.text }}</p>
+        <p class="wo-notice__meta">
+          {%- if n.area_label %}{{ n.area_label }} · {% endif -%}
+          Issued {{ n.issued_nice }}
+          {%- if n.resolved_nice %} · Resolved {{ n.resolved_nice }}{% elif n.expires_nice %} · Expected clear by {{ n.expires_nice }}{% endif -%}
+        </p>
+      </div>
     </li>
     {% endfor %}
   </ul>
-  {% else %}
-  <div class="empty-state"><p>No notices on file.</p></div>
+
+  {% if pages > 1 or total > page_sizes[0] %}
+  <nav class="biz-pager" aria-label="Pages of notices">
+    {% if pages > 1 %}
+    <ul class="biz-pager__pages">
+      <li>{% if page > 1 %}<a class="biz-pager__step" href="{{ notice_url(page_to=page - 1) }}" data-dir-scroll rel="prev" aria-label="Previous page">←<span class="biz-pager__word">Previous</span></a>{% else %}<span class="biz-pager__step" aria-disabled="true">←<span class="biz-pager__word">Previous</span></span>{% endif %}</li>
+      {% for n in page_numbers %}
+      <li>{% if n is none %}<span class="biz-pager__gap" aria-hidden="true">…</span>
+        {%- elif n == page %}<a href="{{ notice_url(page_to=n) }}" aria-current="page" aria-label="Page {{ n }}, current page" data-dir-scroll>{{ n }}</a>
+        {%- else %}<a href="{{ notice_url(page_to=n) }}" aria-label="Page {{ n }}" data-dir-scroll>{{ n }}</a>{% endif %}</li>
+      {% endfor %}
+      <li>{% if page < pages %}<a class="biz-pager__step" href="{{ notice_url(page_to=page + 1) }}" data-dir-scroll rel="next" aria-label="Next page"><span class="biz-pager__word">Next</span>→</a>{% else %}<span class="biz-pager__step" aria-disabled="true"><span class="biz-pager__word">Next</span>→</span>{% endif %}</li>
+    </ul>
+    {% endif %}
+    {% if total > page_sizes[0] %}
+    <div class="biz-pager__size">
+      <span class="biz-toolbar__label" id="notice-per-label">Per page</span>
+      <ul class="biz-seg" aria-labelledby="notice-per-label">
+        {% for n in page_sizes %}
+        <li><a href="{{ notice_url(per_to=n) }}" {% if per == n %}aria-current="true"{% endif %} data-dir-scroll>{{ n }}</a></li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+  </nav>
   {% endif %}
-</div>
+  {% else %}
+  <div class="empty-state">
+    <p>{% if q or active_kind or only_active %}No notices match that filter.{% else %}No notices on file.{% endif %}</p>
+    {% if q or active_kind or only_active %}<p><a class="btn" href="/notices">Clear filters</a></p>{% endif %}
+  </div>
+  {% endif %}
+</section>
 {% endblock %}

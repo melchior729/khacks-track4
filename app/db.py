@@ -251,6 +251,48 @@ class Town:
                     removal_reason TEXT
                 )
             """,
+            "business_comments": """
+                CREATE TABLE IF NOT EXISTS business_comments (
+                    comment_id TEXT PRIMARY KEY,
+                    business_id TEXT NOT NULL,
+                    author_user_id TEXT NOT NULL,
+                    text TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    reviewed_by TEXT
+                )
+            """,
+            "business_updates_rt": """
+                CREATE TABLE IF NOT EXISTS business_updates_rt (
+                    update_id TEXT PRIMARY KEY,
+                    business_id TEXT NOT NULL,
+                    author_user_id TEXT NOT NULL,
+                    text TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                )
+            """,
+            "business_deals_rt": """
+                CREATE TABLE IF NOT EXISTS business_deals_rt (
+                    deal_id TEXT PRIMARY KEY,
+                    business_id TEXT NOT NULL,
+                    author_user_id TEXT NOT NULL,
+                    text TEXT NOT NULL,
+                    starts TEXT,
+                    ends TEXT,
+                    url TEXT,
+                    created_at TEXT NOT NULL
+                )
+            """,
+            "business_comment_replies": """
+                CREATE TABLE IF NOT EXISTS business_comment_replies (
+                    reply_id TEXT PRIMARY KEY,
+                    business_id TEXT NOT NULL,
+                    comment_key TEXT NOT NULL,
+                    author_user_id TEXT NOT NULL,
+                    text TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                )
+            """,
             "claims": """
                 CREATE TABLE IF NOT EXISTS claims (
                     claim_id TEXT PRIMARY KEY,
@@ -525,7 +567,7 @@ class Town:
         for r in self.seed_replies:
             if r.get("post_id") != post_id:
                 continue
-            if not include_pending and r.get("status") != "approved":
+            if not include_pending and r.get("status") not in ("approved", "visible"):
                 continue
             out.append(
                 {
@@ -1018,17 +1060,163 @@ class Town:
     def roles_for_user(self, user_id: str) -> list[dict]:
         return [dict(r) for r in self.business_roles if r.get("user_id") == user_id]
 
+    def owned_business_ids(self, user_id: str) -> list[str]:
+        ids: list[str] = []
+        with self._lock:
+            rows = self._dbh.execute(
+                "SELECT business_id FROM verified_owners WHERE user_id = ?",
+                (user_id,),
+            ).fetchall()
+        for r in rows:
+            if r["business_id"] not in ids:
+                ids.append(r["business_id"])
+        for r in self.business_roles:
+            if r.get("user_id") == user_id and r.get("business_id") not in ids:
+                ids.append(r["business_id"])
+        return ids
+
+    def create_business_update(self, business_id: str, author_user_id: str, text: str) -> str:
+        uid = self.next_id("upd")
+        self._execute(
+            "INSERT INTO business_updates_rt (update_id, business_id, author_user_id, text, created_at) "
+            "VALUES (?,?,?,?,?)",
+            (uid, business_id, author_user_id, text, today_iso()),
+        )
+        self._commit()
+        return uid
+
     def updates_for(self, business_id: str) -> list[dict]:
-        return [
+        out = [
             dict(u) for u in self.business_updates
             if u.get("business_id") == business_id
         ]
+        with self._lock:
+            rows = self._dbh.execute(
+                "SELECT update_id, business_id, author_user_id, text, created_at "
+                "FROM business_updates_rt WHERE business_id = ?",
+                (business_id,),
+            ).fetchall()
+        for r in rows:
+            out.append({
+                "id": r["update_id"],
+                "business_id": r["business_id"],
+                "author_user_id": r["author_user_id"],
+                "text": r["text"],
+                "created": r["created_at"],
+            })
+        return out
+
+    def create_business_deal(
+        self,
+        business_id: str,
+        author_user_id: str,
+        text: str,
+        starts: str = "",
+        ends: str = "",
+        url: str = "",
+    ) -> str:
+        did = self.next_id("deal")
+        self._execute(
+            "INSERT INTO business_deals_rt (deal_id, business_id, author_user_id, text, starts, ends, url, created_at) "
+            "VALUES (?,?,?,?,?,?,?,?)",
+            (did, business_id, author_user_id, text, starts or None, ends or None, url or None, today_iso()),
+        )
+        self._commit()
+        return did
+
+    def deals_for(self, business_id: str, seed_deals: list | None = None) -> list[dict]:
+        out = [dict(d) for d in (seed_deals or [])]
+        with self._lock:
+            rows = self._dbh.execute(
+                "SELECT deal_id, text, starts, ends, url, created_at "
+                "FROM business_deals_rt WHERE business_id = ? ORDER BY created_at DESC",
+                (business_id,),
+            ).fetchall()
+        for r in rows:
+            out.insert(0, {
+                "id": r["deal_id"],
+                "text": r["text"],
+                "starts": r["starts"],
+                "ends": r["ends"],
+                "url": r["url"],
+            })
+        return out
+
+    def create_business_comment_reply(
+        self, business_id: str, comment_key: str, author_user_id: str, text: str
+    ) -> str:
+        rid = self.next_id("crep")
+        self._execute(
+            "INSERT INTO business_comment_replies (reply_id, business_id, comment_key, author_user_id, text, created_at) "
+            "VALUES (?,?,?,?,?,?)",
+            (rid, business_id, comment_key, author_user_id, text, today_iso()),
+        )
+        self._commit()
+        return rid
+
+    def comment_replies_for(self, business_id: str) -> dict[str, list[dict]]:
+        with self._lock:
+            rows = self._dbh.execute(
+                "SELECT reply_id, comment_key, author_user_id, text, created_at "
+                "FROM business_comment_replies WHERE business_id = ? ORDER BY created_at ASC",
+                (business_id,),
+            ).fetchall()
+        grouped: dict[str, list[dict]] = {}
+        for r in rows:
+            grouped.setdefault(r["comment_key"], []).append({
+                "id": r["reply_id"],
+                "author_user_id": r["author_user_id"],
+                "text": r["text"],
+                "created": r["created_at"],
+            })
+        return grouped
+
+    def create_business_comment(
+        self,
+        business_id: str,
+        author_user_id: str,
+        text: str,
+        status: str = "pending",
+        created_at: str | None = None,
+    ) -> str:
+        cid = self.next_id("cmt")
+        now = created_at or today_iso()
+        self._execute(
+            "INSERT INTO business_comments (comment_id, business_id, author_user_id, text, created_at, status) "
+            "VALUES (?,?,?,?,?,?)",
+            (cid, business_id, author_user_id, text, now, status),
+        )
+        self._commit()
+        return cid
+
+    def set_business_comment_status(self, comment_id: str, status: str, reviewed_by: str = "") -> None:
+        self._execute(
+            "UPDATE business_comments SET status = ?, reviewed_by = ? WHERE comment_id = ?",
+            (status, reviewed_by, comment_id),
+        )
+        self._commit()
 
     def shoutouts_for(self, business_id: str) -> list[dict]:
-        return [
+        out = [
             dict(s) for s in self.shoutouts
             if s.get("business_id") == business_id and s.get("status") == "approved"
         ]
+        with self._lock:
+            rows = self._dbh.execute(
+                "SELECT comment_id, business_id, author_user_id, text, created_at, status "
+                "FROM business_comments WHERE business_id = ? AND status = 'approved'",
+                (business_id,),
+            ).fetchall()
+        for r in rows:
+            out.append({
+                "id": r["comment_id"],
+                "business_id": r["business_id"],
+                "author_user_id": r["author_user_id"],
+                "text": r["text"],
+                "created": r["created_at"],
+                "status": r["status"],
+            })
+        return out
 
     def businesses_by_ids(self, ids: list[str]) -> list[dict]:
         out = []

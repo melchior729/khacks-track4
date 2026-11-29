@@ -1,50 +1,165 @@
 {% extends "base.html" %}
-{% block title %}Community board · Fergie{% endblock %}
+{% block title %}Community Board · Fergie{% endblock %}
+{% block head_extra %}<script src="/static/js/directory.js" defer></script>{% endblock %}
 {% block content %}
-<section class="wrap board-page board-head">
-  <h1>Community board</h1>
-  <p class="lede">What the town is saying. New posts wait for a moderator before they appear.</p>
-  {% if g.user %}
-    <p class="board-cta"><a class="btn btn--warm" href="/board/post">Post to the board</a></p>
-  {% else %}
-    <p class="muted board-cta"><a href="/login">Sign in</a> to post or reply.</p>
-  {% endif %}
-</section>
+<section class="board-dir" data-dir-root>
+  <h1 class="page-heading">Community Board</h1>
+  <p class="lede">Lost pets, road updates, recommendations and notes from around Fergie.</p>
 
-{% if mine %}
-<section class="wrap board-page mine-pending" aria-label="Your posts awaiting review">
-  <h2>Your posts awaiting review</h2>
-  <ul class="board-mine">
-    {% for p in mine %}
-    <li class="portal-card">
-      <p><strong>{{ p.title }}</strong> <span class="badge badge--{{ p.status }}">{{ 'awaiting review' if p.status == 'pending' else p.status }}</span></p>
-      <p class="muted">{{ p.created }} · <a href="/board/{{ p.id }}">permalink</a></p>
-    </li>
-    {% endfor %}
-  </ul>
-</section>
-{% endif %}
-
-<section class="wrap board-page" aria-label="Approved posts">
-  {% if posts %}
-  <ul class="board-list">
-    {% for p in posts %}
-    <li class="portal-card">
-      <p class="board-kicker"><span class="badge">{{ p.kind_label }}</span>
-        {% if p.neighbourhood %}<span class="muted">· {{ p.neighbourhood|replace('-',' ') }}</span>{% endif %}
-        <span class="muted">· {{ p.created }}</span></p>
-      <h2 class="board-title"><a href="/board/{{ p.id }}">{{ p.title }}</a></h2>
-      <p class="board-excerpt">{{ p.body|truncate(180) }}</p>
-      <p class="muted shared-post board-meta" data-post-id="{{ p.id }}">
-        {{ p.author_name }}
-        {% if p.reply_count %} · {{ p.reply_count }} replies{% endif %}
-        · <button type="button" class="linklike copy-link" data-copy="/board/{{ p.id }}">Copy link</button>
-      </p>
-    </li>
-    {% endfor %}
-  </ul>
-  {% else %}
-  <div class="empty-state"><p>The board is quiet right now.</p></div>
+  {% if mine %}
+  <section class="mine-pending" aria-label="Your posts awaiting review">
+    <h2>Your posts awaiting review</h2>
+    <ul class="board-mine">
+      {% for p in mine %}
+      <li class="portal-card">
+        <p><strong>{{ p.title }}</strong> <span class="badge badge--{{ p.status }}">{{ 'Awaiting Review' if p.status == 'pending' else p.status|titlecase }}</span></p>
+        <p class="muted">{{ p.created|nicedate }} · <a href="/board/{{ p.id }}">Permalink</a></p>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
   {% endif %}
+
+  {%- macro board_url(sort_to=sort, kind_to=kind, q_to=q, page_to=1, per_to=per) -%}
+    {%- set default_sort = 'match' if q_to else 'newest' -%}
+    {%- set s = 'newest' if (sort_to == 'match' and not q_to) else sort_to -%}
+    {{ url_for('board_page', q=q_to or None, kind=kind_to or None,
+               sort=None if s == default_sort else s,
+               per=None if per_to == page_sizes[0] else per_to,
+               page=None if page_to == 1 else page_to) }}
+  {%- endmacro %}
+
+  <form class="search-form" action="/board" method="get" role="search">
+    <label class="visually_hidden" for="board-q">Search community board</label>
+    <input id="board-q" type="search" name="q" value="{{ q or '' }}" placeholder="Search titles and posts">
+    {% if kind %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}
+    {% if sort not in ('newest', 'match') %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
+    {% if per != page_sizes[0] %}<input type="hidden" name="per" value="{{ per }}">{% endif %}
+    <button type="submit">Search</button>
+  </form>
+
+  <nav aria-label="Filter by category">
+    <ul class="chips">
+      <li><a href="{{ board_url(kind_to=None, q_to=None) }}" {% if not kind and not q %}aria-current="page"{% endif %}>All ({{ all_count }})</a></li>
+      {% for k in kinds %}
+      <li><a href="{{ board_url(kind_to=k.id, q_to=None) }}" {% if kind == k.id %}aria-current="page"{% endif %}>{{ k.name }}</a></li>
+      {% endfor %}
+    </ul>
+  </nav>
+
+  <div class="biz-toolbar">
+    <div class="biz-toolbar__sort">
+      <span class="biz-toolbar__label" id="board-sort-label">Sort</span>
+      <ul class="biz-seg" aria-labelledby="board-sort-label">
+        {% for key, label in sort_options.items() %}
+        <li><a href="{{ board_url(sort_to=key) }}" {% if sort == key %}aria-current="true"{% endif %}>{{ label }}</a></li>
+        {% endfor %}
+      </ul>
+    </div>
+    <p class="biz-toolbar__count" aria-live="polite"><strong>{{ total }}</strong> {{ 'post' if total == 1 else 'posts' }}</p>
+  </div>
+
+  {% if active_kind or q %}
+  <p class="biz-filter-note">Showing
+    {%- if active_kind %} <strong>{{ active_kind }}</strong>{% else %} posts{% endif %}
+    {%- if q %} matching <strong>“{{ q }}”</strong>{% endif %}.</p>
+  {% endif %}
+
+  <div class="board-layout">
+    <div class="board-main">
+      {% if posts %}
+      <ul class="board-list">
+        {% for p in posts %}
+        <li class="board-card shared-post" data-post-id="{{ p.id }}">
+          <div class="board-card__head">
+            <span class="board-avatar" aria-hidden="true">{{ (p.author_name[:1] or '?')|upper }}</span>
+            <span class="board-card__meta"><strong>{{ p.author_name }}</strong>{% if p.neighbourhood %} · {{ p.neighbourhood|neighbourhood }}{% endif %} · <time datetime="{{ p.created }}">{{ p.created|nicedate }}</time></span>
+            <span class="badge">{{ p.kind_label }}</span>
+          </div>
+          <h2 class="board-card__title"><a class="dir-link" href="/board/{{ p.id }}">{{ p.title }}</a></h2>
+          <p class="board-card__body">{{ p.body|truncate(180) }}</p>
+          <div class="board-card__actions">
+            <a class="board-act" href="/board/{{ p.id }}">
+              <svg class="board-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.7 7.1L4 20l1.1-4.8A8 8 0 1 1 21 12z"/></svg>{{ p.reply_count or 0 }} {{ 'reply' if p.reply_count == 1 else 'replies' }}
+            </a>
+            <button type="button" class="board-act copy-link" data-copy="/board/{{ p.id }}">
+              <svg class="board-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8 15.8 6.2M8.2 13.2l7.6 4.6"/></svg>Share
+            </button>
+            {% if g.user and 'admin' in g.user.roles %}
+            <button type="button" class="admin-remove" title="Admin removal (DB pass pending)">Remove</button>
+            {% endif %}
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+
+      {% if pages > 1 or total > page_sizes[0] %}
+      <nav class="biz-pager" aria-label="Pages of posts">
+        {% if pages > 1 %}
+        <ul class="biz-pager__pages">
+          <li>{% if page > 1 %}<a class="biz-pager__step" href="{{ board_url(page_to=page - 1) }}" data-dir-scroll rel="prev" aria-label="Previous page">←<span class="biz-pager__word">Previous</span></a>{% else %}<span class="biz-pager__step" aria-disabled="true">←<span class="biz-pager__word">Previous</span></span>{% endif %}</li>
+          {% for n in page_numbers %}
+          <li>{% if n is none %}<span class="biz-pager__gap" aria-hidden="true">…</span>
+            {%- elif n == page %}<a href="{{ board_url(page_to=n) }}" aria-current="page" aria-label="Page {{ n }}, current page" data-dir-scroll>{{ n }}</a>
+            {%- else %}<a href="{{ board_url(page_to=n) }}" aria-label="Page {{ n }}" data-dir-scroll>{{ n }}</a>{% endif %}</li>
+          {% endfor %}
+          <li>{% if page < pages %}<a class="biz-pager__step" href="{{ board_url(page_to=page + 1) }}" data-dir-scroll rel="next" aria-label="Next page"><span class="biz-pager__word">Next</span>→</a>{% else %}<span class="biz-pager__step" aria-disabled="true"><span class="biz-pager__word">Next</span>→</span>{% endif %}</li>
+        </ul>
+        {% endif %}
+        {% if total > page_sizes[0] %}
+        <div class="biz-pager__size">
+          <span class="biz-toolbar__label" id="board-per-label">Per page</span>
+          <ul class="biz-seg" aria-labelledby="board-per-label">
+            {% for n in page_sizes %}
+            <li><a href="{{ board_url(per_to=n) }}" {% if per == n %}aria-current="true"{% endif %} data-dir-scroll>{{ n }}</a></li>
+            {% endfor %}
+          </ul>
+        </div>
+        {% endif %}
+      </nav>
+      {% endif %}
+      {% else %}
+      <div class="empty-state">
+        <p>{% if q or active_kind %}No posts match that filter.{% else %}The board is quiet right now.{% endif %}</p>
+        {% if q or active_kind %}<p><a class="btn" href="/board">Clear filters</a></p>{% endif %}
+      </div>
+      {% endif %}
+    </div>
+
+    <aside class="board-rail" aria-label="Board actions and topics">
+      <div class="board-rail__card">
+        <h2>Got Something for Fergie?</h2>
+        <p>Lost pet, road update, or looking for a local recommendation—share it with town.</p>
+        {% if g.user %}
+          <a class="btn btn--warm board-rail__btn" href="/board/post">Post to the Board</a>
+        {% else %}
+          <a class="btn btn--warm board-rail__btn" href="/login">Sign In to Post</a>
+        {% endif %}
+      </div>
+      <div class="board-rail__card">
+        <h2>Active Topics</h2>
+        <ul class="board-rail__list">
+          {% for k in kinds %}
+          <li><a href="{{ board_url(kind_to=k.id, q_to=None) }}" {% if kind == k.id %}aria-current="page"{% endif %}><span>{{ k.name }}</span><strong>{{ k.count }}</strong></a></li>
+          {% endfor %}
+        </ul>
+        {% if pages > 1 %}
+        <nav class="board-rail__pager" aria-label="Quick page navigation">
+          {% if page > 1 %}
+          <a class="board-rail__step" href="{{ board_url(page_to=page - 1) }}" data-dir-scroll rel="prev">← Prev</a>
+          {% else %}
+          <span class="board-rail__step" aria-disabled="true">← Prev</span>
+          {% endif %}
+          <span class="board-rail__page">{{ page }} / {{ pages }}</span>
+          {% if page < pages %}
+          <a class="board-rail__step" href="{{ board_url(page_to=page + 1) }}" data-dir-scroll rel="next">Next →</a>
+          {% else %}
+          <span class="board-rail__step" aria-disabled="true">Next →</span>
+          {% endif %}
+        </nav>
+        {% endif %}
+      </div>
+    </aside>
+  </div>
 </section>
 {% endblock %}

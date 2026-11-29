@@ -1,0 +1,21 @@
+{% macro notice_icon(kind, cls='wo-notice__ic') -%}
+<svg class="{{ cls }}" viewBox="0 0 24 24" aria-hidden="true">
+{%- if kind == 'road_closure' -%}
+  <circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>
+{%- elif kind == 'water_main_break' -%}
+  <path d="M12 2.7C8 8 5.5 11.2 5.5 14.5a6.5 6.5 0 0 0 13 0C18.5 11.2 16 8 12 2.7z"/>
+{%- elif kind == 'power_outage' -%}
+  <path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/>
+{%- elif kind == 'boil_water' -%}
+  <path d="M4 12h16v3a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5v-3z"/><path d="M8 8c0-1 .8-1.5.8-2.5S8 4 8 4M12 8c0-1 .8-1.5.8-2.5S12 4 12 4M16 8c0-1 .8-1.5.8-2.5S16 4 16 4"/>
+{%- elif kind == 'tree_down' -%}
+  <path d="M12 3l-5 7h3l-4 6h12l-4-6h3l-5-7z"/><path d="M12 16v5"/>
+{%- elif kind == 'snow_clearing' -%}
+  <path d="M12 2v20M4.9 6.5l14.2 11M19.1 6.5L4.9 17.5M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5"/>
+{%- elif kind == 'garbage_schedule' -%}
+  <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/>
+{%- else -%}
+  <circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/>
+{%- endif -%}
+</svg>
+{%- endmacro %}

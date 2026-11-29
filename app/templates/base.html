@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Fergie, Ontario{% endblock %}</title>
+<meta property="og:site_name" content="Fergie, Ontario">
+<meta name="twitter:card" content="summary">
+{% block head_meta %}
+<meta property="og:type" content="website">
+<meta property="og:title" content="Fergie, Ontario">
+<meta property="og:description" content="Find local businesses, upcoming events, town notices, and the community board in Fergie, Ontario.">
+<meta property="og:url" content="{{ request.url }}">
+{% endblock %}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@600&display=swap">
@@ -22,24 +30,23 @@
 <header class="site-header">
   <nav class="topbar" aria-label="Primary">
     <div class="wrap topbar__inner">
-      <a class="brand" href="/">Fergie, Ontario</a>
+      <a class="brand" href="/">Fergie</a>
       <div class="topbar__right">
         <ul class="topbar__links">
           <li><a href="/business">Businesses</a></li>
-          <li><a href="/events">What's On</a></li>
-          <li><a href="/board">Town Board</a></li>
-          <li><a href="/notices">Notices</a></li>
-          {% if g.user and 'admin' in g.user.roles %}
-          <li><a href="/queue">Queue</a></li>
-          <li><a href="/admin">Dashboard</a></li>
-          {% endif %}
-          {% if g.user %}
-          <li><a href="/board/post">Post</a></li>
-          {% endif %}
+          <li><a href="/events">Upcoming Events</a></li>
+          <li><a href="/board">Community Board</a></li>
+          <li><a href="/notices">Town Notices</a></li>
         </ul>
         {% if g.user %}
         <form class="signout" method="post" action="/logout">
+          {% if 'admin' in g.user.roles %}
+          <a class="signout__name signout__link" href="/admin" title="Open Admin Dashboard">{{ g.user.display_name }}</a>
+          {% elif owner_businesses %}
+          <a class="signout__name signout__link" href="/business/{{ owner_businesses[0].id }}" title="Open {{ owner_businesses[0].name }}">{{ g.user.display_name }}</a>
+          {% else %}
           <span class="signout__name">{{ g.user.display_name }}</span>
+          {% endif %}
           <button type="submit">Sign Out</button>
         </form>
         {% else %}
@@ -49,14 +56,9 @@
           <summary aria-label="Menu">☰ Menu</summary>
           <div class="menu__panel">
             <a href="/business">Businesses</a>
-            <a href="/events">What's On</a>
-            <a href="/board">Town Board</a>
-            <a href="/notices">Notices</a>
-            {% if g.user and 'admin' in g.user.roles %}
-            <a href="/queue">Queue</a>
-            <a href="/admin">Dashboard</a>
-            {% endif %}
-            {% if g.user %}<a href="/board/post">Post</a>{% endif %}
+            <a href="/events">Upcoming Events</a>
+            <a href="/board">Community Board</a>
+            <a href="/notices">Town Notices</a>
             {% include "_theme_menu_item.html" %}
           </div>
         </details>

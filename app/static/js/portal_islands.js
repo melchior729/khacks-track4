@@ -100,7 +100,7 @@
       "No ads, no profiles, and <a href=\"/privacy\">what we log is written down here</a>." +
       "</p>" +
       '<p class="consent-banner__actions">' +
-      '<button type="button" class="btn consent-accept">That's fine</button> ' +
+      '<button type="button" class="btn consent-accept">That\'s fine</button> ' +
       '<button type="button" class="btn consent-decline">No thanks</button>' +
       "</p>";
     return banner;
@@ -217,6 +217,55 @@
     });
   }
 
+  // -- 4. centered remove/danger confirmation dialog ------------------------
+
+  function wireRemoveConfirm() {
+    var dlg = null;
+    var pendingForm = null;
+
+    function ensureDialog() {
+      if (dlg) return dlg;
+      dlg = document.createElement("dialog");
+      dlg.className = "confirm-dialog";
+      dlg.innerHTML =
+        '<h2 class="confirm-dialog__title">Are you sure?</h2>' +
+        '<p class="confirm-dialog__msg"></p>' +
+        '<div class="confirm-dialog__actions">' +
+        '<button type="button" class="btn btn--secondary btn--small" data-confirm-no>No</button>' +
+        '<button type="button" class="btn btn--danger btn--small" data-confirm-yes>Yes</button>' +
+        "</div>";
+      dlg.querySelector("[data-confirm-no]").addEventListener("click", function () {
+        pendingForm = null;
+        dlg.close();
+      });
+      dlg.querySelector("[data-confirm-yes]").addEventListener("click", function () {
+        var f = pendingForm;
+        pendingForm = null;
+        dlg.close();
+        if (f) f.submit();
+      });
+      dlg.addEventListener("click", function (ev) {
+        if (ev.target === dlg) {
+          pendingForm = null;
+          dlg.close();
+        }
+      });
+      document.body.appendChild(dlg);
+      return dlg;
+    }
+
+    document.addEventListener("click", function (ev) {
+      var btn = ev.target && ev.target.closest && ev.target.closest(".admin-remove, .btn--danger, [data-confirm]");
+      if (!btn || btn.closest(".confirm-dialog")) return;
+      ev.preventDefault();
+      var d = ensureDialog();
+      d.querySelector(".confirm-dialog__msg").textContent =
+        btn.getAttribute("data-confirm") || "Do you want to remove this? This action cannot be undone.";
+      pendingForm = btn.closest("form");
+      if (typeof d.showModal === "function") d.showModal();
+    });
+  }
+
   // -- boot ------------------------------------------------------------------
 
   function boot() {
@@ -224,6 +273,7 @@
     wireCopyButtons();
     wireContactBeacons();
     pageViewBeacon();
+    wireRemoveConfirm();
   }
 
   if (document.readyState === "loading") {

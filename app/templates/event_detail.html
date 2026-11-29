@@ -1,8 +1,17 @@
 {% extends "base.html" %}
 {% block title %}{{ e.title }} · Fergie{% endblock %}
+{% block head_meta %}
+{%- set ev_desc = (e.starts_dt.strftime('%a, %b %d at %I:%M %p') ~ (' · ' ~ e.venue_name if e.venue_name else '') ~ (' — ' ~ e.description if e.description else ''))|truncate(160) -%}
+<meta name="description" content="{{ ev_desc }}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{ e.title }} · Fergie Events">
+<meta property="og:description" content="{{ ev_desc }}">
+<meta property="og:url" content="{{ request.url }}">
+{% if jsonld %}<script type="application/ld+json">{{ jsonld|safe }}</script>{% endif %}
+{% endblock %}
 {% block content %}
 <article class="event-page wo-page wo-detail">
-  <p class="wo-back"><a href="/events">&larr; All events</a></p>
+  <p class="wo-back"><a href="/events">&larr; All Events</a></p>
   <p class="kicker wo-kicker">{{ e.type|default('event')|replace('_',' ') }}</p>
   <h1>{{ e.title }}</h1>
   <p class="lede">
@@ -13,22 +22,22 @@
     {% if e.location_text or e.venue_name %}
     <p class="wo-fact"><span class="wo-fact__label">Where</span><span>{% if e.venue_name %}{{ e.venue_name }}{% endif %}{% if e.location_text %}{% if e.venue_name %} — {% endif %}{{ e.location_text }}{% endif %}</span></p>
     {% endif %}
-    {% if e.organizer_name %}<p class="wo-fact"><span class="wo-fact__label">Host</span><span>Organized by {{ e.organizer_name }}{% if e.organizer_is_business %} (<a href="/business/{{ e.organizer.id if e.organizer.id is defined else '' }}">listing</a>){% endif %}</span></p>{% endif %}
+    {% if e.organizer_name %}<p class="wo-fact"><span class="wo-fact__label">Host</span><span>Organized by {% if e.organizer_is_business and e.organizer.id is defined %}<a href="/business/{{ e.organizer.id }}">{{ e.organizer_name|replace('-', ' ')|replace('_', ' ')|titlecase }}</a>{% else %}{{ e.organizer_name|replace('-', ' ')|replace('_', ' ')|titlecase }}{% endif %}</span></p>{% endif %}
     {% if e.is_free %}
     <p class="wo-fact"><span class="wo-fact__label">Cost</span><span>Free</span></p>
     {% elif e.tickets %}
-    <p class="wo-fact"><span class="wo-fact__label">Cost</span><span>{% for t in e.tickets %}{{ t.name }}: ${{ t.price }} {{ t.currency }}{% if not loop.last %}, {% endif %}{% endfor %}</span></p>
+    <p class="wo-fact"><span class="wo-fact__label">Cost</span><span>{% for t in e.tickets %}{{ t.name }}: {% if t.price == 0 %}Free{% else %}${{ t.price }} {{ t.currency }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span></p>
     {% endif %}
     {% if e.capacity %}<p class="wo-fact"><span class="wo-fact__label">Room for</span><span>Capacity {{ e.capacity }}</span></p>{% endif %}
     {% if e.age_range %}<p class="wo-fact"><span class="wo-fact__label">Ages</span><span>Ages {{ e.age_range }}</span></p>{% endif %}
   </div>
   {% if e.description %}<blockquote class="wo-desc">{{ e.description }}</blockquote>{% endif %}
-  {% if e.rsvp_url or (e.online_url and e.attendance_mode == 'online') %}
+  {% if e.rsvp_url or (e.online_url and e.attendance_mode == 'online') or (g.user and 'admin' in g.user.roles) %}
   <p class="wo-actions">
     {% if e.rsvp_url %}<a href="{{ e.rsvp_url }}" target="_blank" rel="noopener" class="btn btn--warm contact-beacon" data-beacon="contact_click">RSVP</a>{% endif %}
-    {% if e.online_url and e.attendance_mode == 'online' %}<a href="{{ e.online_url }}" target="_blank" rel="noopener" class="btn btn--secondary">Join online</a>{% endif %}
+    {% if e.online_url and e.attendance_mode == 'online' %}<a href="{{ e.online_url }}" target="_blank" rel="noopener" class="btn btn--secondary">Join Online</a>{% endif %}
+    {% if g.user and 'admin' in g.user.roles %}<button type="button" class="btn btn--danger btn--small" title="Admin removal (DB pass pending)">Remove Event</button>{% endif %}
   </p>
   {% endif %}
-  <p class="provenance">Source: {{ e.source|default('seed import') }} · status: {{ e.event_status|default('scheduled') }}</p>
 </article>
 {% endblock %}

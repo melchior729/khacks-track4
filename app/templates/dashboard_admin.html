@@ -1,9 +1,97 @@
 {% extends "base.html" %}
-{% block title %}Admin dashboard · Fergie{% endblock %}
+{% block title %}Admin Dashboard · Fergie{% endblock %}
 {% block content %}
-<section class="dash-stub acct-dash">
-  <h1>Admin dashboard</h1>
-  <p class="lede">Signals for the town: what people searched for and couldn't find, what got clicks, what's trending on the board.</p>
-  <p class="muted">This page is a stub — module D (analytics) fills it in with the real numbers from the activity, search and consent logs.</p>
+{%- set n_claims = items|selectattr('kind', 'equalto', 'claim')|list|length -%}
+{%- set n_edits = items|selectattr('kind', 'equalto', 'edit')|list|length -%}
+{%- set n_posts = items|selectattr('kind', 'in', ['post', 'reply', 'comment'])|list|length -%}
+<section class="acct-head">
+  <h1>Admin Dashboard</h1>
+  <p class="lede">Review pending submissions, verify ownership claims, and manage content across Fergie.</p>
 </section>
+
+<dl class="admin-stats" aria-label="Pending summary">
+  <div class="admin-stat"><dt>Total Pending</dt><dd>{{ items|length }}</dd></div>
+  <div class="admin-stat"><dt>Ownership Claims</dt><dd>{{ n_claims }}</dd></div>
+  <div class="admin-stat"><dt>Suggested Edits</dt><dd>{{ n_edits }}</dd></div>
+  <div class="admin-stat"><dt>Posts &amp; Comments</dt><dd>{{ n_posts }}</dd></div>
+</dl>
+
+<section class="portal-card admin-queue" aria-label="Review queue">
+  <div class="admin-queue__head">
+    <div>
+      <h2>Review Queue</h2>
+      <p class="muted admin-queue__sub" data-q-count>{{ items|length }} waiting for review</p>
+    </div>
+    <ul class="biz-seg admin-queue__tabs" role="tablist" aria-label="Filter queue by type">
+      <li><button type="button" class="admin-qtab" data-q-filter="all" aria-current="true">All</button></li>
+      <li><button type="button" class="admin-qtab" data-q-filter="claim">Claims</button></li>
+      <li><button type="button" class="admin-qtab" data-q-filter="edit">Edits</button></li>
+      <li><button type="button" class="admin-qtab" data-q-filter="post">Posts</button></li>
+      <li><button type="button" class="admin-qtab" data-q-filter="reply">Replies</button></li>
+      <li><button type="button" class="admin-qtab" data-q-filter="comment">Comments</button></li>
+    </ul>
+  </div>
+
+  <div class="admin-queue__scroll">
+    {% if items %}
+    <ul class="stack-list queue-list admin-queue__list">
+      {% for it in items %}
+      <li class="queue-item admin-qrow queue-item--{{ it.kind }}" data-q-kind="{{ it.kind }}">
+        <div class="admin-qrow__main">
+          <p class="admin-qrow__title">
+            <span class="badge badge--{{ it.kind }}">{{ it.kind|replace('_',' ')|titlecase }}</span>
+            <strong>{{ it.note }}</strong>
+          </p>
+          <p class="muted admin-qrow__meta">
+            Submitted by {{ it.submitted_by_name }} · {{ it.created_at|nicedatetime }}
+            {% if it.business_name %} · <a href="/business/{{ it.business_id }}">{{ it.business_name }}</a>{% endif %}
+            {% if it.kind in ('post', 'reply') and it.post %} · <a href="/board/{{ it.target_id }}">View Post</a>{% endif %}
+          </p>
+          {% if it.kind == 'edit' and it.payload and it.payload.fields %}
+          <p class="mono admin-qrow__prop">Proposed: {% for f, v in it.payload.fields.items() %}{{ f }} = “{{ v|truncate(80) }}”{% if not loop.last %}, {% endif %}{% endfor %}</p>
+          {% endif %}
+        </div>
+        <div class="acct-qactions">
+          <form method="post" action="/queue/{{ it.id }}/approve" class="queue-actions">
+            <input type="hidden" name="next" value="/admin">
+            <button type="submit" class="btn btn--small btn--approve">Approve</button>
+          </form>
+          <form method="post" action="/queue/{{ it.id }}/reject" class="queue-actions">
+            <input type="hidden" name="next" value="/admin">
+            <button type="submit" class="btn btn--small btn--reject btn--secondary">Deny</button>
+          </form>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="muted admin-queue__empty" data-q-empty hidden>No items in this category.</p>
+    {% else %}
+    <div class="empty-state"><p>The review queue is empty. Nothing waiting on you.</p></div>
+    {% endif %}
+  </div>
+</section>
+
+<script>
+(function () {
+  var tabs = document.querySelectorAll("[data-q-filter]");
+  var rows = document.querySelectorAll("[data-q-kind]");
+  var empty = document.querySelector("[data-q-empty]");
+  var count = document.querySelector("[data-q-count]");
+  tabs.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var kind = btn.getAttribute("data-q-filter");
+      tabs.forEach(function (b) { b.removeAttribute("aria-current"); });
+      btn.setAttribute("aria-current", "true");
+      var shown = 0;
+      rows.forEach(function (row) {
+        var match = kind === "all" || row.getAttribute("data-q-kind") === kind;
+        row.hidden = !match;
+        if (match) shown++;
+      });
+      if (count) count.textContent = shown + " waiting for review";
+      if (empty) empty.hidden = shown > 0;
+    });
+  });
+})();
+</script>
 {% endblock %}

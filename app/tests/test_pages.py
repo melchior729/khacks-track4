@@ -40,7 +40,7 @@ def test_landing_buttons_point_at_existing_pages(anon_client):
     html = anon_client.get("/").get_data(as_text=True)
     for href in ("/explore", "/business", "/events", "/board", "/notices", "/login",
                  "/business?open=1", "/business?cat=food-drink", "/business?cat=home-trades",
-                 "/business/fergie-farmers-market", 'action="/search"', "/events?days=365"):
+                 "/business/fergie-farmers-market", 'action="/search"'):
         assert href in html, href
     # Every calendar entry links to a real seed event.
     import re
@@ -123,10 +123,10 @@ def test_titlecase_keeps_acronyms_and_small_words():
 
 
 def test_category_chips_keep_sort_and_open_choice(anon_client):
-    html = anon_client.get("/business?sort=open&open=1").get_data(as_text=True)
-    assert "/business?cat=food-drink&amp;open=1&amp;sort=open" in html
+    html = anon_client.get("/business?sort=name&open=1").get_data(as_text=True)
+    assert "/business?cat=food-drink&amp;open=1&amp;sort=name" in html
     # "All" keeps them too
-    assert 'href="/business?open=1&amp;sort=open"' in html
+    assert 'href="/business?open=1&amp;sort=name"' in html
 
 
 def test_directory_pages_20_at_a_time(anon_client):
@@ -141,8 +141,8 @@ def test_directory_pages_20_at_a_time(anon_client):
 
 def test_open_only_lists_open_then_unlisted_hours_and_never_closed(anon_client):
     html = anon_client.get("/business?open=1&per=100").get_data(as_text=True)
-    assert ">Closed<" not in html and "Permanently closed" not in html
-    last_open, first_unknown = html.rfind(">Open<"), html.find("Hours not listed")
+    assert ">Closed<" not in html and "Permanently Closed" not in html
+    last_open, first_unknown = html.rfind(">Open<"), html.find("Hours Not Listed")
     assert first_unknown != -1
     assert last_open == -1 or last_open < first_unknown
 
@@ -152,4 +152,4 @@ def test_closed_for_good_business_is_badged_and_last(anon_client):
     html = anon_client.get("/business?per=100").get_data(as_text=True)
     names = re.findall(r'class="dir-link" href="/business/([^"]+)"', html)
     assert names[-1] == "second-look-vintage"
-    assert "Permanently closed" in html
+    assert "Permanently Closed" in html

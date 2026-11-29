@@ -1,24 +1,70 @@
 {% extends "base.html" %}
-{% block title %}Sign in · Fergie{% endblock %}
+{% block title %}Sign In · Fergie{% endblock %}
 {% block content %}
-<section class="auth-page acct-page"><div class="acct-card">
-  <h1>Sign in</h1>
-  <p class="lede">One click, no password. Pick the demo role you need — this is the town's shared test portal.</p>
-  <div class="demo-logins acct-roles">
-    <form method="post" action="/login">
-      <input type="hidden" name="demo" value="demo_admin">
-      <button type="submit" class="btn btn--wide acct-role-btn">Sign in as <strong>demo admin</strong><span class="acct-role-desc">Review submissions, approve claims and see town-wide signals.</span></button>
-    </form>
-    <form method="post" action="/login">
-      <input type="hidden" name="demo" value="demo_resident">
-      <button type="submit" class="btn btn--wide acct-role-btn">Sign in as <strong>demo resident</strong><span class="acct-role-desc">Browse, post on the board and suggest edits to business pages.</span></button>
-    </form>
-    <form method="post" action="/login">
-      <input type="hidden" name="demo" value="demo_owner">
-      <button type="submit" class="btn btn--wide acct-role-btn">Sign in as <strong>demo business owner</strong><span class="acct-role-desc">Manage your business page and see how people find it.</span></button>
-    </form>
+<section class="auth-page acct-page">
+  <div class="acct-card">
+    <h1 class="page-heading">Sign In</h1>
+    <p class="lede">Choose a demo account to sign in with one click.</p>
+
+    {% if error %}<p class="flash flash--error">{{ error }}</p>{% endif %}
+
+    <div class="demo-logins acct-roles">
+      <form method="post" action="/login">
+        <input type="hidden" name="demo" value="demo_resident">
+        <button type="submit" class="acct-role-btn">
+          <span class="acct-role__ic acct-role__ic--resident" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/><path d="M9.5 21v-6h5v6"/></svg>
+          </span>
+          <span class="acct-role__body">
+            <strong class="acct-role__name">Demo Resident</strong>
+            <span class="acct-role__desc">Post on the Town Board, reply to neighbours, and suggest business updates.</span>
+          </span>
+          <span class="acct-role__arrow" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+          </span>
+        </button>
+      </form>
+
+      <form method="post" action="/login">
+        <input type="hidden" name="demo" value="demo_owner">
+        <button type="submit" class="acct-role-btn">
+          <span class="acct-role__ic acct-role__ic--owner" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M3 9l1.5-5h15L21 9"/><path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M5 12v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8"/></svg>
+          </span>
+          <span class="acct-role__body">
+            <strong class="acct-role__name">Demo Business Owner</strong>
+            <span class="acct-role__desc">Manage your business hours, deals, and updates on your listing.</span>
+          </span>
+          <span class="acct-role__arrow" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+          </span>
+        </button>
+      </form>
+
+      <form method="post" action="/login">
+        <input type="hidden" name="demo" value="demo_admin">
+        <button type="submit" class="acct-role-btn">
+          <span class="acct-role__ic acct-role__ic--admin" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>
+          </span>
+          <span class="acct-role__body">
+            <strong class="acct-role__name">Demo Admin</strong>
+            <span class="acct-role__desc">Review submissions, approve ownership claims, and view town signals.</span>
+          </span>
+          <span class="acct-role__arrow" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+          </span>
+        </button>
+      </form>
+    </div>
+
+    <div class="acct-foot">
+      <div>
+        <p class="acct-foot__title">New to Fergie?</p>
+        <p class="acct-foot__sub">Create your own resident account in seconds.</p>
+      </div>
+      <a class="btn btn--secondary" href="/signup">Create Account</a>
+    </div>
   </div>
-  <p class="acct-alt muted">New here? <a href="/signup">Sign up as a resident</a> — the real door neighbours use.</p>
-  {% if error %}<p class="flash flash--error">{{ error }}</p>{% endif %}
-</div></section>
+</section>
 {% endblock %}

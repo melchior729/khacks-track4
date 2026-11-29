@@ -9,8 +9,8 @@
       Category chips drop the search words; "Best match" only exists for a search. -#}
   {#- Any change of filter or sort starts again at page 1; the page size is kept. -#}
   {%- macro dir_url(sort_to=sort, open_to=only_open, cat_to=cat, q_to=q, page_to=1, per_to=per) -%}
-    {%- set default_sort = 'match' if q_to else 'name' -%}
-    {%- set s = 'name' if (sort_to == 'match' and not q_to) else sort_to -%}
+    {%- set default_sort = 'match' if q_to else 'open' -%}
+    {%- set s = 'open' if (sort_to == 'match' and not q_to) else sort_to -%}
     {{ url_for('business_directory', q=q_to or None, cat=cat_to or None, open=1 if open_to else None,
                sort=None if s == default_sort else s,
                per=None if per_to == page_sizes[0] else per_to,
@@ -21,7 +21,7 @@
     <input id="dir-q" type="search" name="q" value="{{ q or '' }}" placeholder="Name, trade or street">
     {% if cat %}<input type="hidden" name="cat" value="{{ cat }}">{% endif %}
     {% if only_open %}<input type="hidden" name="open" value="1">{% endif %}
-    {% if sort not in ('name', 'match') %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
+    {% if sort not in ('open', 'match') %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
     {% if per != page_sizes[0] %}<input type="hidden" name="per" value="{{ per }}">{% endif %}
     <button type="submit">Search</button>
   </form>
@@ -36,7 +36,6 @@
   </nav>
 
   <div class="biz-toolbar">
-    <p class="biz-toolbar__count" aria-live="polite"><strong>{{ total }}</strong> {{ 'business' if total == 1 else 'businesses' }}</p>
     <div class="biz-toolbar__sort">
       <span class="biz-toolbar__label" id="sort-label">Sort</span>
       <ul class="biz-seg" aria-labelledby="sort-label">
@@ -46,9 +45,10 @@
       </ul>
     </div>
     <a class="biz-switch" href="{{ dir_url(open_to=not only_open) }}" role="switch" aria-checked="{{ 'true' if only_open else 'false' }}">
-      <span class="biz-switch__track" aria-hidden="true"><span class="biz-switch__dot"></span></span>
       Open only
+      <span class="biz-switch__track" aria-hidden="true"><span class="biz-switch__dot"></span></span>
     </a>
+    <p class="biz-toolbar__count" aria-live="polite"><strong>{{ total }}</strong> {{ 'business' if total == 1 else 'businesses' }}</p>
   </div>
 
   {% if active_cat or only_open %}
@@ -57,23 +57,54 @@
     {%- else %} businesses <strong>open right now</strong>{% endif %}.</p>
   {% endif %}
 
+  {%- macro cat_svg(kind) -%}
+    <svg class="biz-ic" viewBox="0 0 24 24" aria-hidden="true">
+    {%- if kind == 'bakery' -%}<path d="M4 15c0-4.5 3.6-8 8-8s8 3.5 8 8v2H4v-2z"/><path d="M9 7.5 11 11M14 7.5 16 11"/>
+    {%- elif kind == 'cafe' -%}<path d="M18 8h1a3 3 0 0 1 0 6h-1"/><path d="M4 8h14v7a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8z"/><path d="M8 3v2M12 3v2"/>
+    {%- elif kind == 'pint' -%}<path d="M17 8h1.5a2.5 2.5 0 0 1 0 5H17"/><path d="M6 7h11v10a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3V7z"/><path d="M6 7c0-1.5 1.2-2.5 2.8-2.5.8 0 1.4.3 2 .8.7-.6 1.5-.8 2.4-.8 1.5 0 2.8 1 2.8 2.5"/>
+    {%- elif kind == 'utensils' -%}<path d="M6 3v7a2.5 2.5 0 0 0 5 0V3M8.5 3v18M17 3v18M17 3c2 1.5 2.5 4.5 2 8h-2"/>
+    {%- elif kind == 'book' -%}<path d="M3 6.5A2.5 2.5 0 0 1 5.5 4H12v16H5.5A2.5 2.5 0 0 0 3 22V6.5zM21 6.5A2.5 2.5 0 0 0 18.5 4H12v16h6.5a2.5 2.5 0 0 1 2.5 2V6.5z"/>
+    {%- elif kind == 'flower' -%}<circle cx="12" cy="9" r="2.2"/><path d="M12 6.8C12 4.5 10.5 3 9 4.5M12 6.8C12 4.5 13.5 3 15 4.5M9.8 9C7.5 9 6 10.5 7.5 12M14.2 9c2.3 0 3.8 1.5 2.3 3M12 11.2V21M12 16c-2 0-3.5-1-4-2.5M12 17c2 0 3.5-1 4-2.5"/>
+    {%- elif kind == 'music' -%}<path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>
+    {%- elif kind == 'wrench' -%}<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2-2 2.5-2.5z"/>
+    {%- elif kind == 'health' -%}<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/>
+    {%- elif kind == 'briefcase' -%}<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 12h18"/>
+    {%- elif kind == 'sprout' -%}<path d="M12 20v-9M12 11c0-4 3-7 7-7 0 4-3 7-7 7zM12 13c0-3.5-2.5-6-6-6 0 3.5 2.5 6 6 6z"/>
+    {%- elif kind == 'palette' -%}<path d="M12 3a9 9 0 1 0 0 18h1.5a2.5 2.5 0 0 0 0-5H13a1.5 1.5 0 0 1 0-3h3.5A4.5 4.5 0 0 0 21 8.5 5.5 5.5 0 0 0 15.5 3H12z"/><circle cx="7.5" cy="11.5" r="1"/><circle cx="10.5" cy="7.5" r="1"/><circle cx="15" cy="7.5" r="1"/>
+    {%- elif kind == 'scissors' -%}<circle cx="6.5" cy="7.5" r="2.5"/><circle cx="6.5" cy="16.5" r="2.5"/><path d="M20 5 8.5 14.8M20 19 8.5 9.2"/>
+    {%- elif kind == 'bed' -%}<path d="M3 18V8M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="11" r="1.5"/>
+    {%- elif kind == 'community' -%}<path d="M4 20h16M5 20V10l7-5 7 5v10M9.5 20v-5h5v5"/>
+    {%- elif kind == 'car' -%}<path d="M5 16V12l2-5h10l2 5v4M3 16h18M6.5 16v2M17.5 16v2"/><circle cx="7.5" cy="13" r="1"/><circle cx="16.5" cy="13" r="1"/>
+    {%- elif kind == 'paw' -%}<circle cx="7" cy="9" r="1.5"/><circle cx="11" cy="6.5" r="1.5"/><circle cx="15.5" cy="7.5" r="1.5"/><circle cx="18" cy="11" r="1.5"/><path d="M12 12c-2.5 0-4.5 2-4.5 4 0 1.4 1.1 2 2.5 2h4c1.4 0 2.5-.6 2.5-2 0-2-2-4-4.5-4z"/>
+    {%- else -%}<path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7V5a3 3 0 0 1 6 0v2"/>
+    {%- endif -%}
+    </svg>
+  {%- endmacro %}
+
   {% if businesses %}
-  <ul class="card-grid biz-grid directory">
+  <ul class="biz-list directory">
     {% for b in businesses %}
-    <li class="portal-card biz-card">
-      <h2 class="portal-card__heading"><a class="dir-link" href="/business/{{ b.id }}">{{ b.name|titlecase }}</a></h2>
-      <p class="portal-card__meta">
-        {% if b.subcategory %}<span>{{ b.subcategory|titlecase }}</span>{% endif %}
-        {% if b.address.street %}<span>{{ b.address.street|titlecase }}</span>{% endif %}
-        {% if b.address.neighbourhood and sort == 'area' %}<span>{{ b.address.neighbourhood|neighbourhood }}</span>{% endif %}
-      </p>
-      <p class="biz-card__status">
-        {%- if b.status and b.status != 'open' %}<span class="badge badge--gone">Permanently closed</span>
-        {%- elif b.open_now.open %}<span class="badge badge--open">Open</span>
-        {%- elif b.open_now.open is none %}<span class="badge badge--unknown">Hours not listed</span>
-        {%- else %}<span class="badge badge--closed">Closed</span>{% endif -%}
-      </p>
-      {% if b.description %}<p class="biz-card__desc">{{ b.description|truncate(140) }}</p>{% endif %}
+    {%- set is_gone = b.status and b.status != 'open' -%}
+    <li class="biz-row">
+      <a class="dir-link" href="/business/{{ b.id }}">
+        <span class="biz-ic-box{% if is_gone %} biz-ic-box--gone{% endif %}">{{ cat_svg(b|biz_icon) }}</span>
+        <div class="biz-row__main">
+          <h2 class="biz-row__name">{{ b.name|titlecase }}</h2>
+          <p class="biz-row__meta">
+            {%- if b.subcategory %}{{ b.subcategory|titlecase }}{% endif %}
+            {%- if b.address.street %}{% if b.subcategory %} · {% endif %}{{ b.address.street|titlecase }}{% endif %}
+            {%- if b.address.neighbourhood and sort == 'area' %} · {{ b.address.neighbourhood|neighbourhood }}{% endif -%}
+          </p>
+          {% if b.description %}<p class="biz-row__desc">{{ b.description|truncate(140) }}</p>{% endif %}
+        </div>
+        <div class="biz-row__right">
+          {%- if is_gone %}<span class="badge badge--gone">Permanently Closed</span>
+          {%- elif b.open_now.open %}<span class="badge badge--open">Open</span>
+          {%- elif b.open_now.open is none %}<span class="badge badge--unknown">Hours Not Listed</span>
+          {%- else %}<span class="badge badge--closed">Closed</span>{% endif -%}
+          <svg class="biz-ic biz-row__chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+        </div>
+      </a>
     </li>
     {% endfor %}
   </ul>

@@ -29,7 +29,7 @@ def test_queue_403_for_resident_and_owner(resident_client, owner_client):
 def test_queue_200_for_admin(admin_client):
     r = admin_client.get("/queue")
     assert r.status_code == 200
-    assert "Review queue" in r.get_data(as_text=True)
+    assert "Review Queue" in r.get_data(as_text=True)
 
 
 def test_admin_route_403_for_non_admins(resident_client):

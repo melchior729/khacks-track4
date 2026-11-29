@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% block title %}Post to the board · Fergie{% endblock %}
+{% block title %}Post to Community Board · Fergie{% endblock %}
 {% block content %}
 <section class="wrap board-page board-post-form">
-  <h1>Post to the board</h1>
+  <h1>Post to Community Board</h1>
   <p class="lede">Your post goes to a moderator first, then to the whole town. Keep it neighbourly.</p>
   {% if errors %}
   <div class="flash flash--error" role="alert">
@@ -27,7 +27,7 @@
     <select id="bp-neigh" name="neighbourhood">
       <option value="">—</option>
       {% for n in ['downtown','mill-flats','north-ward','bardsley-corners','orchard-hill','rural'] %}
-      <option value="{{ n }}" {% if form and form.get('neighbourhood') == n %}selected{% endif %}>{{ n|replace('-',' ') }}</option>
+      <option value="{{ n }}" {% if form and form.get('neighbourhood') == n %}selected{% endif %}>{{ n|neighbourhood }}</option>
       {% endfor %}
     </select>
     <div class="board-actions">

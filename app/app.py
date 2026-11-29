@@ -27,8 +27,9 @@ from flask import (
 )
 import itsdangerous
 
-from app.db import Town, now_iso, today_iso, parse_seed_ts
+from app.db import SEED_TODAY, Town, now_iso, today_iso, parse_seed_ts
 import app.search as search_mod
+from app.structured_data import business_jsonld, event_jsonld, to_jsonld_script, website_jsonld
 
 # ---------------------------------------------------------------------------
 # App + config (no secrets in the repo: FERGIE_SECRET env, dev fallback)
@@ -49,7 +50,7 @@ town = Town()
 
 # The demo board kinds the post form offers (from the seed's own kinds).
 BOARD_KINDS = [
-    ("general", "General message"),
+    ("general", "General"),
     ("lost_found", "Lost & found"),
     ("road_closure", "Road closure"),
     ("event", "Event notice"),
@@ -62,6 +63,8 @@ EDITABLE_FIELDS = [
     ("description", "Description"),
     ("phone", "Phone"),
     ("website", "Website"),
+    ("booking_url", "Booking link"),
+    ("address.street", "Street address"),
     ("owner_content.text", "Your own words on the page"),
     ("hours_note", "Hours note"),
 ]
@@ -382,7 +385,11 @@ def _season_calendar_cells() -> list[dict]:
 @app.get("/")
 def home():
     t = town.town
-    summary = (t.get("summary") or "").replace(ABOUT_THEATRE_SEED, ABOUT_THEATRE_COPY)
+    summary = (
+        (t.get("summary") or "")
+        .replace("a fictional small town", "a small town")
+        .replace(ABOUT_THEATRE_SEED, ABOUT_THEATRE_COPY)
+    )
     facts = [
         {"label": "people", "value": f"{t['population']:,}" if t.get("population") else "—"},
         {"label": "founded", "value": t.get("founded") or "—"},
@@ -395,6 +402,7 @@ def home():
         about_text=summary,
         facts=facts,
         calendar_cells=_season_calendar_cells(),
+        jsonld=to_jsonld_script(website_jsonld(t.get("name", "Fergie"), request.url_root)),
     )
 
 
@@ -821,15 +829,70 @@ def neighbourhood_name(value):
 
 @app.template_filter("merge_notes")
 def merge_notes(notes):
-    """Neighbour notes with the same words, said by several people, shown once:
-    [{"text", "created" (latest), "count"}, ...], newest first."""
+    """Comments with the same words, said by several people, shown once:
+    [{"text", "created" (latest), "count", "author", "author_line", "initial"}, ...], newest first."""
     merged = {}
     for n in notes or []:
         key = " ".join(str(n.get("text") or "").split()).lower()
-        m = merged.setdefault(key, {"text": n.get("text"), "created": n.get("created") or "", "count": 0})
-        m["count"] += 1
-        m["created"] = max(m["created"], n.get("created") or "")
-    return sorted(merged.values(), key=lambda m: m["created"], reverse=True)
+        created = n.get("created") or ""
+        uid = n.get("author_user_id") or ""
+        user = town.lookup_user(uid) if uid else None
+        name = (user or {}).get("display_name") or "Resident"
+        m = merged.get(key)
+        if m is None:
+            merged[key] = {"key": key, "text": n.get("text"), "created": created, "count": 1, "author": name}
+        else:
+            m["count"] += 1
+            if created >= m["created"]:
+                m["created"] = created
+                m["author"] = name
+    out = sorted(merged.values(), key=lambda m: m["created"], reverse=True)
+    for m in out:
+        m["initial"] = (m["author"][:1] or "?").upper()
+        if m["count"] > 1:
+            others = m["count"] - 1
+            m["author_line"] = f"{m['author']} and {others} {'other' if others == 1 else 'others'}"
+        else:
+            m["author_line"] = m["author"]
+    return out
+
+
+_SUBCAT_ICONS = {
+    "bakery": "bakery",
+    "café": "cafe",
+    "tea room": "cafe",
+    "brewery": "pint",
+    "cidery": "pint",
+    "pub": "pint",
+    "bookshop": "book",
+    "library": "book",
+    "florist": "flower",
+    "music lessons": "music",
+    "dance school": "music",
+}
+
+_CAT_ICONS = {
+    "food-drink": "utensils",
+    "shopping": "bag",
+    "home-trades": "wrench",
+    "health": "health",
+    "professional": "briefcase",
+    "farms-markets": "sprout",
+    "arts-culture": "palette",
+    "personal-care": "scissors",
+    "lodging-tourism": "bed",
+    "community": "community",
+    "auto-transport": "car",
+    "pets": "paw",
+}
+
+
+@app.template_filter("biz_icon")
+def biz_icon(business):
+    sub = (business.get("subcategory") or "").strip().lower()
+    if sub in _SUBCAT_ICONS:
+        return _SUBCAT_ICONS[sub]
+    return _CAT_ICONS.get(business.get("category") or "", "bag")
 
 
 @app.template_filter("field_label")
@@ -864,9 +927,8 @@ def _page_numbers(page: int, pages: int) -> list:
 
 
 DIRECTORY_SORTS = {
-    "name": "A to Z",
     "open": "Open first",
-    "area": "By neighbourhood",
+    "name": "A to Z",
 }
 
 
@@ -876,9 +938,9 @@ def business_directory():
     cat = (request.args.get("cat") or "").strip()
     only_open = request.args.get("open") == "1"
     # Search results keep their best-match order unless a sort is picked.
-    sort = request.args.get("sort") or ("match" if q else "name")
+    sort = request.args.get("sort") or ("match" if q else "open")
     if sort not in DIRECTORY_SORTS and not (q and sort == "match"):
-        sort = "name"
+        sort = "open"
     if not q and not cat:
         # No search and no category: list the whole town, A to Z.
         businesses = sorted(
@@ -908,8 +970,6 @@ def business_directory():
         # Open now, then unknown hours, then closed; A to Z within each.
         rank = {True: 0, None: 1, False: 2}
         businesses.sort(key=lambda b: (rank[b["open_now"].get("open")], name_key(b)))
-    elif sort == "area":
-        businesses.sort(key=lambda b: ((b.get("address") or {}).get("neighbourhood") or "~", name_key(b)))
     # Stable sorts: businesses no longer trading always go last, and with
     # "Open only" the no-listed-hours ones go after the open ones.
     businesses.sort(key=gone)
@@ -987,7 +1047,9 @@ def _business_context(b: dict) -> dict:
         "overlay_fields": ov,
         "provenance": provenance,
         "updates": town.updates_for(b["id"]),
+        "deals": town.deals_for(b["id"], b.get("deals")),
         "shoutouts": town.shoutouts_for(b["id"]),
+        "comment_replies": town.comment_replies_for(b["id"]),
         "price_level_symbols": (b.get("price_level") or ""),
         "map_link": (
             "https://www.openstreetmap.org/?mlat={lat}&mlon={lon}#map=17/{lat}/{lon}".format(
@@ -1022,7 +1084,12 @@ def business_detail(business_id: str):
             f: _display_value(r["value"]) for f, r in ctx.get("_overlay_fields", {}).items()
         },
     }
-    return render_template("business_detail.html", b=ctx, categories=town.categories)
+    return render_template(
+        "business_detail.html",
+        b=ctx,
+        categories=town.categories,
+        jsonld=to_jsonld_script(business_jsonld(ctx, request.base_url)),
+    )
 
 
 # --------------------------- ------------------------------------------------
@@ -1032,13 +1099,33 @@ def business_detail(business_id: str):
 
 @app.get("/events")
 def events_page():
-    days = request.args.get("days", type=int) or 7
-    evs = _events_webcontext(town.upcoming_events(days if days > 0 else 7))
-    if has_role("admin"):
-        mod = [(e, (e.get("moderation_status") or "approved")) for e in evs]
-    else:
-        mod = [(e, None) for e in evs]
-    return render_template("events.html", events=evs, moderation=mod, days=days)
+    evs = _events_webcontext(town.events_on_or_after(SEED_TODAY))
+    is_admin = has_role("admin")
+    mod = [(e, (e.get("moderation_status") or "approved") if is_admin else None) for e in evs]
+    events_payload = []
+    for e, m in mod:
+        dt = e.get("starts_dt")
+        if not dt:
+            continue
+        end = e.get("ends_dt")
+        events_payload.append({
+            "id": e["id"],
+            "title": e["title"],
+            "date": dt.strftime("%Y-%m-%d"),
+            "start_time": dt.strftime("%I:%M %p").lstrip("0"),
+            "end_time": end.strftime("%I:%M %p").lstrip("0") if end else "",
+            "venue": e.get("venue_name") or e.get("location_text") or "",
+            "is_free": bool(e.get("is_free")),
+            "description": (e.get("description") or "")[:160],
+            "mod": m,
+        })
+    return render_template(
+        "events.html",
+        events=evs,
+        moderation=mod,
+        events_payload=events_payload,
+        today_iso=SEED_TODAY.isoformat(),
+    )
 
 
 @app.get("/events/<event_id>")
@@ -1047,13 +1134,199 @@ def event_detail(event_id: str):
     if not e:
         abort(404)
     ctx = _events_webcontext([e])[0]
-    return render_template("event_detail.html", e=ctx)
+    return render_template(
+        "event_detail.html",
+        e=ctx,
+        jsonld=to_jsonld_script(event_jsonld(ctx, request.base_url)),
+    )
+
+
+NOTICE_KINDS = [
+    ("road_closure", "Road Closure"),
+    ("water_main_break", "Water Main Break"),
+    ("power_outage", "Power Outage"),
+    ("boil_water", "Boil Water"),
+    ("tree_down", "Tree Down"),
+    ("snow_clearing", "Snow Clearing"),
+    ("garbage_schedule", "Garbage Schedule"),
+]
+
+NOTICE_SORTS = {
+    "newest": "Newest",
+    "urgent": "Most urgent",
+}
+
+_NOTICE_SEVERITY_LABELS = {
+    "full": "Full",
+    "major": "Major",
+    "multi-block": "Multi-Block",
+    "block": "Block",
+    "moderate": "Moderate",
+    "partial": "Partial",
+    "lane": "Single Lane",
+    "advisory": "Advisory",
+    "parking_ban": "Parking Ban",
+    "limb": "Limb",
+    "localized": "Localized",
+    "minor": "Minor",
+    "routine": "Routine",
+    "info": "Info",
+}
+
+_NOTICE_SEVERITY_RANK = {
+    "full": 0, "major": 0, "multi-block": 0, "block": 0,
+    "moderate": 1, "partial": 1, "lane": 1, "advisory": 1, "parking_ban": 1,
+    "limb": 2, "localized": 2, "minor": 2, "routine": 3, "info": 3,
+}
+
+
+@app.template_filter("nicedatetime")
+def _nicedatetime(value) -> str:
+    """'2026-11-17T09:00' -> 'Nov 17, 2026, 9 am'."""
+    s = str(value or "")
+    date_part = nicedate(s)
+    m = _re.search(r"T(\d{1,2}:\d{2})", s)
+    if m:
+        return f"{date_part}, {_clock(m.group(1))}"
+    return str(date_part)
+
+
+def _format_notice(n: dict, kinds_map: dict) -> dict:
+    kind = n.get("kind") or ""
+    kind_label = kinds_map.get(kind) or titlecase(kind.replace("_", " "))
+    street = titlecase(n.get("street") or "") if n.get("street") else ""
+    area = neighbourhood_name(n.get("neighbourhood")) if n.get("neighbourhood") else ""
+    sev = n.get("severity") or "info"
+    sev_label = _NOTICE_SEVERITY_LABELS.get(sev) or titlecase(sev.replace("_", " ").replace("-", " "))
+    return {
+        **n,
+        "title": street or kind_label,
+        "kind_label": kind_label,
+        "street_label": street,
+        "area_label": area,
+        "severity_label": sev_label,
+        "is_active": not n.get("resolved"),
+        "is_alert": sev in ("full", "major", "block", "multi-block"),
+        "issued_nice": _nicedatetime(n.get("issued")),
+        "expires_nice": _nicedatetime(n.get("expires")) if n.get("expires") else "",
+        "resolved_nice": _nicedatetime(n.get("resolved")) if n.get("resolved") else "",
+        "source_clean": source_label(n.get("source") or "Town of Fergie"),
+    }
+
+
+def _notice_match_rank(n: dict, q_lower: str, terms: list[str]):
+    """Rank a notice for keyword search: street/kind/area hits first, then text."""
+    head = " ".join([
+        n.get("street_label") or "",
+        n.get("area_label") or "",
+        n.get("kind_label") or "",
+        n.get("severity_label") or "",
+    ]).lower()
+    body = (n.get("text") or "").lower()
+    combined = head + "\n" + body
+    if not all(t in combined for t in terms):
+        return None
+    if q_lower in head:
+        return 0
+    if all(t in head for t in terms):
+        return 1
+    if any(t in head for t in terms):
+        return 2
+    return 3
 
 
 @app.get("/notices")
 def notices_page():
-    notices = town.all_notices_sorted()
-    return render_template("notices.html", notices=notices)
+    q = (request.args.get("q") or "").strip()
+    kind = (request.args.get("kind") or "").strip()
+    only_active = request.args.get("active") == "1"
+    kinds_map = dict(NOTICE_KINDS)
+    all_raw = town.all_notices_sorted()
+    for n in all_raw:
+        k = n.get("kind") or ""
+        if k and k not in kinds_map:
+            kinds_map[k] = titlecase(k.replace("_", " "))
+    if kind not in kinds_map:
+        kind = ""
+
+    sort = request.args.get("sort") or ("match" if q else "newest")
+    if sort not in NOTICE_SORTS and not (q and sort == "match"):
+        sort = "newest"
+
+    all_formatted = [_format_notice(n, kinds_map) for n in all_raw]
+    all_count = len(all_formatted)
+    notices = [n for n in all_formatted if not kind or n.get("kind") == kind]
+    if only_active:
+        notices = [n for n in notices if n["is_active"]]
+
+    ranks = {}
+    if q:
+        q_lower = q.lower()
+        terms = q_lower.split()
+        matched = []
+        for n in notices:
+            r = _notice_match_rank(n, q_lower, terms)
+            if r is not None:
+                ranks[n["id"]] = r
+                matched.append(n)
+        notices = matched
+
+    # Default order from town.all_notices_sorted() is newest first; keep as tie-breaker.
+    if sort == "match" and q:
+        notices.sort(key=lambda n: ranks.get(n["id"], 9))
+    elif sort == "urgent":
+        notices.sort(key=lambda n: (
+            0 if n["is_active"] else 1,
+            _NOTICE_SEVERITY_RANK.get(n.get("severity") or "", 4),
+        ))
+
+    sort_options = dict(NOTICE_SORTS)
+    if q:
+        sort_options = {"match": "Best match", **sort_options}
+
+    per = _int_arg("per", DIRECTORY_PAGE_SIZES[0])
+    if per not in DIRECTORY_PAGE_SIZES:
+        per = DIRECTORY_PAGE_SIZES[0]
+    total = len(notices)
+    pages = max(1, -(-total // per))
+    page = min(max(1, _int_arg("page", 1)), pages)
+    start = (page - 1) * per
+    shown = notices[start:start + per]
+
+    present_kinds = {n.get("kind") for n in all_raw}
+    kind_chips = [
+        {"id": k, "name": label}
+        for k, label in kinds_map.items()
+        if k in present_kinds
+    ]
+    return render_template(
+        "notices.html",
+        notices=shown,
+        q=q,
+        kind=kind,
+        only_active=only_active,
+        active_kind=kinds_map.get(kind) if kind else None,
+        kinds=kind_chips,
+        all_count=all_count,
+        total=total,
+        sort=sort,
+        sort_options=sort_options,
+        page=page,
+        pages=pages,
+        per=per,
+        page_sizes=DIRECTORY_PAGE_SIZES,
+        page_numbers=_page_numbers(page, pages),
+    )
+
+
+@app.get("/notices/<notice_id>")
+def notice_detail(notice_id: str):
+    raw = town.get_notice(notice_id)
+    if not raw:
+        abort(404)
+    kinds_map = dict(NOTICE_KINDS)
+    n = _format_notice(raw, kinds_map)
+    return render_template("notice_detail.html", n=n)
 
 
 # ---------------------------------------------------------------------------
@@ -1061,9 +1334,74 @@ def notices_page():
 # ---------------------------------------------------------------------------
 
 
+BOARD_SORTS = {
+    "newest": "Newest",
+    "replies": "Most replies",
+}
+
+
+def _board_match_rank(post: dict, q_lower: str, terms: list[str]):
+    """Rank a post for a title+body keyword search: title hits first, then body."""
+    title = (post.get("title") or "").lower()
+    body = (post.get("body") or "").lower()
+    combined = title + "\n" + body
+    if not all(t in combined for t in terms):
+        return None
+    if q_lower in title:
+        return 0
+    if all(t in title for t in terms):
+        return 1
+    if any(t in title for t in terms):
+        return 2
+    return 3
+
+
 @app.get("/board")
 def board_page():
-    posts = town.approved_posts()
+    q = (request.args.get("q") or "").strip()
+    kind = (request.args.get("kind") or "").strip()
+    kinds_map = {k: titlecase(label) for k, label in BOARD_KINDS}
+    if kind not in kinds_map:
+        kind = ""
+    sort = request.args.get("sort") or ("match" if q else "newest")
+    if sort not in BOARD_SORTS and not (q and sort == "match"):
+        sort = "newest"
+
+    all_approved = [p for p in town.approved_posts() if p.get("status") == "approved"]
+    all_count = len(all_approved)
+    posts = [p for p in all_approved if not kind or p.get("kind") == kind]
+
+    ranks = {}
+    if q:
+        q_lower = q.lower()
+        terms = q_lower.split()
+        matched = []
+        for p in posts:
+            r = _board_match_rank(p, q_lower, terms)
+            if r is not None:
+                ranks[p["id"]] = r
+                matched.append(p)
+        posts = matched
+
+    # Default order from town.approved_posts() is newest first; keep it as tie-breaker.
+    if sort == "match" and q:
+        posts.sort(key=lambda p: ranks.get(p["id"], 9))
+    elif sort == "replies":
+        posts.sort(key=lambda p: -(p.get("reply_count") or 0))
+
+    sort_options = dict(BOARD_SORTS)
+    if q:
+        sort_options = {"match": "Best match", **sort_options}
+
+    per = _int_arg("per", DIRECTORY_PAGE_SIZES[0])
+    if per not in DIRECTORY_PAGE_SIZES:
+        per = DIRECTORY_PAGE_SIZES[0]
+    total = len(posts)
+    pages = max(1, -(-total // per))
+    page = min(max(1, _int_arg("page", 1)), pages)
+    start = (page - 1) * per
+    shown = posts[start:start + per]
+
     mine = []
     if g.user:
         mine = [
@@ -1074,12 +1412,33 @@ def board_page():
         {
             **p,
             "author_name": _author_name(p),
-            "kind_label": dict(BOARD_KINDS).get(p.get("kind"), p.get("kind")),
+            "kind_label": kinds_map.get(p.get("kind"), titlecase(str(p.get("kind") or ""))),
         }
-        for p in posts[:50]
-        if p.get("status") == "approved"
+        for p in shown
     ]
-    return render_template("board.html", posts=context_posts, mine=mine)
+    kind_counts = {}
+    for p in all_approved:
+        k = p.get("kind") or ""
+        kind_counts[k] = kind_counts.get(k, 0) + 1
+    kind_chips = [{"id": k, "name": kinds_map[k], "count": kind_counts.get(k, 0)} for k, _ in BOARD_KINDS]
+    return render_template(
+        "board.html",
+        posts=context_posts,
+        mine=mine,
+        q=q,
+        kind=kind,
+        active_kind=kinds_map.get(kind) if kind else None,
+        kinds=kind_chips,
+        all_count=all_count,
+        total=total,
+        sort=sort,
+        sort_options=sort_options,
+        page=page,
+        pages=pages,
+        per=per,
+        page_sizes=DIRECTORY_PAGE_SIZES,
+        page_numbers=_page_numbers(page, pages),
+    )
 
 
 def _author_name(post: dict) -> str:
@@ -1111,9 +1470,14 @@ def board_post_page(post_id: str):
     mine_pending = (
         g.user and post.get("author_user_id") == g.user["id"] and post.get("status") == "pending"
     )
+    kinds_map = {k: titlecase(label) for k, label in BOARD_KINDS}
     return render_template(
         "board_post.html",
-        post={**post, "author_name": _author_name(post)},
+        post={
+            **post,
+            "author_name": _author_name(post),
+            "kind_label": kinds_map.get(post.get("kind"), titlecase(str(post.get("kind") or "").replace("_", " "))),
+        },
         reply_tree=roots,
         reply_children=children,
         reply_author={rid: _author_name(r) for rid, r in reply_by_id.items()},
@@ -1208,6 +1572,107 @@ def board_reply_submit(post_id: str):
 # ---------------------------------------------------------------------------
 
 
+@app.context_processor
+def _inject_owner_links():
+    if not g.user:
+        return {"owner_businesses": []}
+    ids = town.owned_business_ids(g.user["id"])
+    return {
+        "owner_businesses": [
+            {"id": bid, "name": (town.businesses.get(bid) or {}).get("name") or bid}
+            for bid in ids
+            if bid in town.businesses
+        ]
+    }
+
+
+def _is_verified_owner(business_id: str) -> bool:
+    if not g.user:
+        return False
+    return town.is_verified_owner(g.user["id"], business_id) or any(
+        r.get("business_id") == business_id for r in town.roles_for_user(g.user["id"])
+    )
+
+
+@app.post("/business/<business_id>/update")
+@require_role(["resident", "business_owner", "admin"], any_of=True)
+def business_update_submit(business_id: str):
+    if not town.get_business(business_id):
+        abort(404)
+    if not _is_verified_owner(business_id):
+        return render_template("error.html", code=403, message="Only the verified owner can post updates for this business."), 403
+    text = (request.form.get("text") or "").strip()
+    if not text or len(text) > 1000:
+        flash("Update must be between 1 and 1,000 characters.", "error")
+        return redirect(url_for("business_detail", business_id=business_id) + "#manage")
+    town.create_business_update(business_id, g.user["id"], text)
+    flash("Update posted live.", "ok")
+    return redirect(url_for("business_detail", business_id=business_id) + "#updates")
+
+
+@app.post("/business/<business_id>/deal")
+@require_role(["resident", "business_owner", "admin"], any_of=True)
+def business_deal_submit(business_id: str):
+    if not town.get_business(business_id):
+        abort(404)
+    if not _is_verified_owner(business_id):
+        return render_template("error.html", code=403, message="Only the verified owner can add deals for this business."), 403
+    text = (request.form.get("text") or "").strip()
+    starts = (request.form.get("starts") or "").strip()
+    ends = (request.form.get("ends") or "").strip()
+    if not text or len(text) > 300:
+        flash("Deal description must be between 1 and 300 characters.", "error")
+        return redirect(url_for("business_detail", business_id=business_id) + "#manage")
+    town.create_business_deal(business_id, g.user["id"], text, starts=starts, ends=ends)
+    flash("Deal added live.", "ok")
+    return redirect(url_for("business_detail", business_id=business_id) + "#overview")
+
+
+@app.post("/business/<business_id>/comment/reply")
+@require_role(["resident", "business_owner", "admin"], any_of=True)
+def business_comment_reply_submit(business_id: str):
+    if not town.get_business(business_id):
+        abort(404)
+    if not _is_verified_owner(business_id):
+        return render_template("error.html", code=403, message="Only the verified owner can reply to comments on this business."), 403
+    comment_key = (request.form.get("comment_key") or "").strip()
+    text = (request.form.get("text") or "").strip()
+    if not comment_key or not text or len(text) > 600:
+        flash("Reply must be between 1 and 600 characters.", "error")
+        return redirect(url_for("business_detail", business_id=business_id) + "#comments")
+    town.create_business_comment_reply(business_id, comment_key, g.user["id"], text)
+    flash("Reply posted live.", "ok")
+    return redirect(url_for("business_detail", business_id=business_id) + "#comments")
+
+
+@app.post("/business/<business_id>/comment")
+@require_role("resident", friendly="Only resident accounts can comment on businesses.")
+def business_comment_submit(business_id: str):
+    business = town.get_business(business_id)
+    if not business:
+        abort(404)
+    text = (request.form.get("text") or "").strip()
+    if not text or len(text) > 600:
+        flash("Comment must be between 1 and 600 characters.", "error")
+        return redirect(url_for("business_detail", business_id=business_id) + "#comments")
+    cid = town.create_business_comment(
+        business_id=business_id,
+        author_user_id=g.user["id"],
+        text=text,
+        status="pending",
+    )
+    town.enqueue(
+        kind="comment",
+        target_id=cid,
+        business_id=business_id,
+        submitted_by=g.user["id"],
+        note=text[:140],
+        payload={"text": text},
+    )
+    flash("Comment submitted. An admin will review it before it appears.", "ok")
+    return redirect(url_for("business_detail", business_id=business_id) + "#comments")
+
+
 @app.post("/claim/<business_id>")
 @require_role("resident", friendly="Only resident accounts can claim a business.")
 def claim_business(business_id: str):
@@ -1283,15 +1748,16 @@ def edit_business(business_id: str):
         if f and v:
             fields[f] = v
 
-    if not fields:
+    note = (request.form.get("note") or "").strip()
+    is_owner = town.is_verified_owner(g.user["id"], business_id) or any(
+        r.get("business_id") == business_id for r in town.roles_for_user(g.user["id"])
+    )
+    if not fields and (is_owner or not note):
         return render_template("business_detail.html", b=_business_context(business),
                                categories=town.categories, edit_error="Nothing to change."), 400
 
     # A verified owner's edits to their OWN business go LIVE now (also
     # recognises legacy seed business_roles; still own-business only).
-    is_owner = town.is_verified_owner(g.user["id"], business_id) or any(
-        r.get("business_id") == business_id for r in town.roles_for_user(g.user["id"])
-    )
     if is_owner:
         # C3: a verified owner's edits to their own business go LIVE now.
         written = _apply_edit_fields(business_id, fields, g.user["id"])
@@ -1327,22 +1793,24 @@ def _author_display(uid: str) -> str:
     return (user or {}).get("display_name") or uid
 
 
+def _decorated_queue_items() -> list[dict]:
+    items = town.pending_queue_items()
+    return [
+        {
+            **it,
+            "submitted_by_name": _author_display(it.get("submitted_by") or ""),
+            "business_name": (town.businesses.get(it.get("business_id")) or {}).get("name"),
+            "post": town.get_post(it.get("target_id") or "") if it.get("kind") in ("post", "reply") else None,
+            "user_from_token": None,
+        }
+        for it in items
+    ]
+
+
 @app.get("/queue")
 @require_role("admin", friendly="The review queue is for admin accounts only.")
 def queue_page():
-    items = town.pending_queue_items()
-    decorated = []
-    for it in items:
-        decorated.append(
-            {
-                **it,
-                "submitted_by_name": _author_display(it.get("submitted_by") or ""),
-                "business_name": (town.businesses.get(it.get("business_id")) or {}).get("name"),
-                "post": town.get_post(it.get("target_id") or "") if it.get("kind") in ("post", "reply") else None,
-                "user_from_token": None,
-            }
-        )
-    return render_template("queue.html", items=decorated)
+    return render_template("queue.html", items=_decorated_queue_items())
 
 
 @app.post("/queue/<queue_id>/<decision>")
@@ -1350,6 +1818,7 @@ def queue_page():
 def queue_decide(queue_id: str, decision: str):
     if decision not in ("approve", "reject"):
         abort(400)
+    dest = url_for("admin_stub") if request.form.get("next") == "/admin" else url_for("queue_page")
     item = town.get_queue_item(queue_id)
     if not item:
         abort(404)
@@ -1357,10 +1826,10 @@ def queue_decide(queue_id: str, decision: str):
     updated = town.resolve_queue_item(queue_id, status, g.user["id"])
     if not updated:
         flash("That item isn't pending anymore.", "error")
-        return redirect(url_for("queue_page"))
+        return redirect(dest)
     _apply_queue_decision(updated, status, g.user["id"])
     flash(f"{updated['kind'].capitalize()} {decision}d.", "ok")
-    return redirect(url_for("queue_page"))
+    return redirect(dest)
 
 
 def _apply_queue_decision(item: dict, status: str, reviewer_id: str) -> None:
@@ -1376,6 +1845,8 @@ def _apply_queue_decision(item: dict, status: str, reviewer_id: str) -> None:
                 (status if status == "approved" else "removed", reviewer_id, target),
             )
             town._dbh.commit()
+    elif kind == "comment":
+        town.set_business_comment_status(target, status, reviewer_id)
     elif kind == "claim" and status == "approved":
         town.set_verified_owner(item.get("business_id"), item.get("submitted_by"))
         with town._lock:
@@ -1405,8 +1876,7 @@ def _apply_queue_decision(item: dict, status: str, reviewer_id: str) -> None:
 @app.get("/admin")
 @require_role("admin", friendly="The admin dashboard is for admin accounts only.")
 def admin_stub():
-    # Module D replaces the contents of dashboard_admin.html.
-    return render_template("dashboard_admin.html")
+    return render_template("dashboard_admin.html", items=_decorated_queue_items())
 
 
 @app.get("/dashboard/owner/<business_id>")
@@ -1448,6 +1918,80 @@ def data_manifest():
         json.dumps(_manifest_json(), indent=2, ensure_ascii=False) + "\n",
         mimetype="application/json",
     )
+
+
+@app.get("/robots.txt")
+def robots_txt():
+    root = request.url_root.rstrip("/")
+    body = (
+        "User-agent: *\n"
+        "Allow: /\n"
+        "Disallow: /admin\n"
+        "Disallow: /queue\n"
+        "Disallow: /login\n"
+        "Disallow: /signup\n"
+        f"Sitemap: {root}/sitemap.xml\n"
+    )
+    return Response(body, mimetype="text/plain")
+
+
+@app.get("/sitemap.xml")
+def sitemap_xml():
+    from xml.sax.saxutils import escape as xml_escape
+
+    root = request.url_root.rstrip("/")
+    urls = [
+        f"{root}/",
+        f"{root}/business",
+        f"{root}/events",
+        f"{root}/board",
+        f"{root}/notices",
+        f"{root}/explore",
+    ]
+    for bid in sorted(town.businesses):
+        urls.append(f"{root}/business/{bid}")
+    for e in town.events_on_or_after(SEED_TODAY):
+        urls.append(f"{root}/events/{e['id']}")
+    for p in town.approved_posts():
+        urls.append(f"{root}/board/{p['id']}")
+    entries = "\n".join(f"  <url><loc>{xml_escape(u)}</loc></url>" for u in urls)
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f"{entries}\n"
+        "</urlset>\n"
+    )
+    return Response(xml, mimetype="application/xml")
+
+
+@app.get("/llms.txt")
+def llms_txt():
+    root = request.url_root.rstrip("/")
+    t = town.town
+    name = t.get("name", "Fergie")
+    lines = [
+        f"# {name}, Ontario — Town Portal",
+        "",
+        f"> Official front door for {name}, Ontario: local businesses (with verified hours, addresses, contact links, and provenance), upcoming events, town notices, and community board.",
+        "",
+        "## Key Pages",
+        f"- [Home]({root}/)",
+        f"- [Business Directory]({root}/business): {len(town.businesses)} local businesses across {len(town.categories)} categories",
+        f"- [Upcoming Events]({root}/events)",
+        f"- [Town Notices]({root}/notices)",
+        f"- [Community Board]({root}/board)",
+        f"- [Search API (JSON)]({root}/api/search?q=): Search businesses, events, notices, and board posts",
+        f"- [Sitemap (XML)]({root}/sitemap.xml)",
+        f"- [Data Manifest (JSON)]({root}/data/manifest)",
+        "",
+        "## Business Categories",
+    ]
+    for c in town.categories:
+        lines.append(f"- [{c['name']}]({root}/business?cat={c['id']})")
+    lines.append("")
+    lines.append("## Structured Data")
+    lines.append("Every business page embeds Schema.org JSON-LD (`LocalBusiness` subtypes with `OpeningHoursSpecification`, `PostalAddress`, `GeoCoordinates`, and `Offer` deals). Every event page embeds Schema.org `Event` JSON-LD.")
+    return Response("\n".join(lines) + "\n", mimetype="text/plain; charset=utf-8")
 
 
 # ---------------------------------------------------------------------------

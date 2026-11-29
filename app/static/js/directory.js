@@ -1,14 +1,15 @@
-/* Business directory: switch sort, the open-now switch, categories and search
-   in place, without a full page reload. The server still does the filtering
-   and sorting; this script fetches the same /business?… page in the background
+/* In-place directory & board updates: switch sort, filters, search and pages
+   without a full page reload. The server still does the filtering and sorting;
+   this script fetches the same /business?… or /board?… page in the background
    and swaps in just the directory section. The address bar and Back button
    keep working, and without JavaScript the plain links still do the job. */
 (function () {
-  var ROOT = ".biz-dir";
+  var ROOT = ".biz-dir, [data-dir-root]";
+  var PATHS = { "/business": true, "/board": true, "/notices": true };
   var pending = null;
 
   function isDirectoryUrl(url) {
-    return url.origin === location.origin && url.pathname === "/business";
+    return url.origin === location.origin && !!PATHS[url.pathname] && url.pathname === location.pathname;
   }
 
   function load(url, push, focusHref, scrollUp) {
@@ -62,8 +63,8 @@
 
   document.addEventListener("click", function (e) {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    var a = e.target.closest && e.target.closest(ROOT + " a[href]");
-    if (!a || a.target) return;
+    var a = e.target.closest && e.target.closest("a[href]");
+    if (!a || !a.closest(ROOT) || a.target) return;
     var url = new URL(a.href, location.href);
     if (!isDirectoryUrl(url)) return;
     e.preventDefault();
@@ -82,6 +83,6 @@
   });
 
   window.addEventListener("popstate", function () {
-    if (location.pathname === "/business") load(location.href, false);
+    if (PATHS[location.pathname]) load(location.href, false);
   });
 })();

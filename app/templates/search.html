@@ -30,36 +30,36 @@
   </section>
 
   <section class="portal-card wo-group" aria-labelledby="res-events">
-    <h2 id="res-events">Events ({{ r.counts.events }})</h2>
+    <h2 id="res-events">Upcoming Events ({{ r.counts.events }})</h2>
     {% if r.events %}
       <ul class="wo-list card-list">
         {% for e in r.events %}
         <li><a href="/events/{{ e.id }}">{{ e.title }}</a>
-          <span class="muted">· {{ e.starts }}{% if e.is_free %} · free{% endif %}</span></li>
+          <span class="muted">· {{ e.starts|nicedatetime }}{% if e.is_free %} · Free{% endif %}</span></li>
         {% endfor %}
       </ul>
     {% else %}<p class="muted">No events match.</p>{% endif %}
   </section>
 
   <section class="portal-card wo-group" aria-labelledby="res-notices">
-    <h2 id="res-notices">Notices ({{ r.counts.notices }})</h2>
+    <h2 id="res-notices">Town Notices ({{ r.counts.notices }})</h2>
     {% if r.notices %}
       <ul class="wo-list card-list">
         {% for n in r.notices %}
-        <li><span class="badge badge--{{ n.severity }}">{{ n.kind|replace('_',' ') }}</span>
-          {{ n.text }} <span class="muted">· {{ n.issued }}</span></li>
+        <li><span class="badge badge--{{ n.severity }}">{{ n.kind|replace('_',' ')|titlecase }}</span>
+          <a href="/notices/{{ n.id }}">{{ n.text }}</a> <span class="muted">· {{ n.issued|nicedate }}</span></li>
         {% endfor %}
       </ul>
     {% else %}<p class="muted">No notices match.</p>{% endif %}
   </section>
 
   <section class="portal-card wo-group" aria-labelledby="res-posts">
-    <h2 id="res-posts">Board posts ({{ r.counts.posts }})</h2>
+    <h2 id="res-posts">Community Board ({{ r.counts.posts }})</h2>
     {% if r.posts %}
       <ul class="wo-list card-list">
         {% for p in r.posts %}
         <li><a href="/board/{{ p.id }}">{{ p.title }}</a>
-          <span class="muted">· {{ p.kind|replace('_',' ') }} · {{ p.created }}</span></li>
+          <span class="muted">· {{ p.kind|replace('_',' ')|titlecase }} · {{ p.created|nicedate }}</span></li>
         {% endfor %}
       </ul>
     {% else %}<p class="muted">No board posts match.</p>{% endif %}

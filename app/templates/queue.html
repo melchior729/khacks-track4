@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% block title %}Review queue · Admin · Fergie{% endblock %}
+{% block title %}Review Queue · Admin · Fergie{% endblock %}
 {% block content %}
 <section class="acct-head">
-  <h1>Review queue</h1>
+  <h1>Review Queue</h1>
   <p class="lede">Nothing goes public until an admin — you — approve it here.</p>
 </section>
 
@@ -12,18 +12,18 @@
   <ul class="stack-list queue-list acct-queue">
     {% for it in items %}
     <li class="queue-item acct-qitem queue-item--{{ it.kind }}">
-      <p><span class="badge badge--{{ it.kind }}">{{ it.kind }}</span>
+      <p><span class="badge badge--{{ it.kind }}">{{ it.kind|replace('_',' ')|titlecase }}</span>
         <strong>{{ it.note }}</strong></p>
       <p class="muted">
-        submitted by {{ it.submitted_by_name }} ({{ it.submitted_by }}) · {{ it.created_at }}
+        Submitted by {{ it.submitted_by_name }} · {{ it.created_at|nicedatetime }}
         {% if it.business_name %} · <a href="/business/{{ it.business_id }}">{{ it.business_name }}</a>{% endif %}
-        {% if it.kind in ('post', 'reply') and it.post %} · <a href="/board/{{ it.target_id }}">view post</a>{% endif %}
+        {% if it.kind in ('post', 'reply') and it.post %} · <a href="/board/{{ it.target_id }}">View Post</a>{% endif %}
       </p>
       {% if it.kind == 'edit' and it.payload and it.payload.fields %}
-      <p class="mono">proposed: {% for f, v in it.payload.fields.items() %}{{ f }} = “{{ v|truncate(80) }}”{% if not loop.last %}, {% endif %}{% endfor %}</p>
+      <p class="mono">Proposed: {% for f, v in it.payload.fields.items() %}{{ f }} = “{{ v|truncate(80) }}”{% if not loop.last %}, {% endif %}{% endfor %}</p>
       {% endif %}
       {% if it.kind == 'post' and it.post and it.post.status != 'approved' %}
-      <p class="muted">post status: {{ it.post.status }}</p>
+      <p class="muted">Post status: {{ it.post.status|titlecase }}</p>
       {% endif %}
       <div class="acct-qactions">
       <form method="post" action="/queue/{{ it.id }}/approve" class="queue-actions">
@@ -37,7 +37,7 @@
     {% endfor %}
   </ul>
   {% else %}
-  <div class="empty-state"><p>The queue is empty. Nothing waiting on you.</p><p><a class="btn" href="/admin">Admin dashboard</a></p></div>
+  <div class="empty-state"><p>The queue is empty. Nothing waiting on you.</p><p><a class="btn" href="/admin">Admin Dashboard</a></p></div>
   {% endif %}
 </section>
 {% endblock %}

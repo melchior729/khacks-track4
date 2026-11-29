@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Welcome to {{ town_name }}, Ontario</title>
 <meta name="description" content="{{ town_name }}, Ontario: find a local business, see what's on, and catch up on town news.">
+{% if jsonld %}<script type="application/ld+json">{{ jsonld|safe }}</script>{% endif %}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@600&display=swap">
@@ -18,17 +19,23 @@
 <header class="hero">
   <nav class="topbar" aria-label="Primary">
     <div class="wrap">
-      <a class="brand" href="/">{{ town_name }}, Ontario</a>
+      <a class="brand" href="/">{{ town_name }}</a>
       <div class="topbar__right">
         <ul class="topbar__links">
           <li><a href="/business">Businesses</a></li>
-          <li><a href="/events">What's On</a></li>
-          <li><a href="/board">Town Board</a></li>
-          <li><a href="/notices">Notices</a></li>
+          <li><a href="/events">Upcoming Events</a></li>
+          <li><a href="/board">Community Board</a></li>
+          <li><a href="/notices">Town Notices</a></li>
         </ul>
         {% if g.user %}
         <form class="signout" method="post" action="/logout">
+          {% if 'admin' in g.user.roles %}
+          <a class="signout__link" href="/admin" title="Open Admin Dashboard">{{ g.user.display_name }}</a>
+          {% elif owner_businesses %}
+          <a class="signout__link" href="/business/{{ owner_businesses[0].id }}" title="Open {{ owner_businesses[0].name }}">{{ g.user.display_name }}</a>
+          {% else %}
           <span>{{ g.user.display_name }}</span>
+          {% endif %}
           <button type="submit">Sign Out</button>
         </form>
         {% else %}
@@ -38,15 +45,24 @@
           <summary aria-label="Menu">☰ Menu</summary>
           <div class="menu__panel">
             <a href="/business">Businesses</a>
-            <a href="/events">What's On</a>
-            <a href="/board">Town Board</a>
-            <a href="/notices">Notices</a>
+            <a href="/events">Upcoming Events</a>
+            <a href="/board">Community Board</a>
+            <a href="/notices">Town Notices</a>
             {% include "_theme_menu_item.html" %}
           </div>
         </details>
         {% include "_theme_toggle.html" %}
       </div>
     </div>
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    <div class="wrap hero-flashes" role="status">
+      {% for category, message in messages %}
+      <p class="hero-flash hero-flash--{{ category }}">{{ message }}</p>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% endwith %}
   </nav>
 
   <img class="hero__img" src="/static/img/old-mill-inness-1849.jpg" alt="A wooden mill beside a stream under a wide sky" fetchpriority="high">
@@ -63,11 +79,11 @@
     </form>
 
     <ul class="chips" aria-label="Quick links">
-      <li><a href="/business?open=1">Open now</a></li>
-      <li><a href="/business?cat=food-drink">Food &amp; drink</a></li>
+      <li><a href="/business?open=1">Open Now</a></li>
+      <li><a href="/business?cat=food-drink">Food &amp; Drink</a></li>
       <li><a href="/business?cat=home-trades">Trades</a></li>
-      <li><a href="/events?days=7">This weekend</a></li>
-      <li><a href="/business/fergie-farmers-market">Farmers' market</a></li>
+      <li><a href="/events">Upcoming Events</a></li>
+      <li><a href="/business/fergie-farmers-market">Farmers' Market</a></li>
     </ul>
 
     <div class="explore">
@@ -95,7 +111,7 @@
     <div class="wrap">
       <div class="calhead">
         <h2 id="year-h">A Year in {{ town_name }}</h2>
-        <a href="/events?days=365">All events →</a>
+        <a href="/events">All Events →</a>
       </div>
       <div class="seasons">
         {% for cell in calendar_cells %}

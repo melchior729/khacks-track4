@@ -1,49 +1,75 @@
 {% extends "base.html" %}
-{% block title %}{{ post.title }} · Board · Fergie{% endblock %}
+{% block title %}{{ post.title }} · Community Board · Fergie{% endblock %}
+{% block head_meta %}
+<meta name="description" content="{{ post.body|truncate(160) }}">
+<meta property="og:type" content="article">
+<meta property="og:title" content="{{ post.title }}">
+<meta property="og:description" content="{{ post.body|truncate(160) }}">
+<meta property="og:url" content="{{ request.url }}">
+<meta name="twitter:title" content="{{ post.title }}">
+<meta name="twitter:description" content="{{ post.body|truncate(160) }}">
+{% endblock %}
 {% block content %}
-<article class="wrap board-page board-post" data-post-id="{{ post.id }}">
-  <p class="board-kicker"><span class="badge">{{ post.kind|replace('_',' ') }}</span>
-    {% if post.neighbourhood %}· {{ post.neighbourhood|replace('-',' ') }}{% endif %}
-    · {{ post.created }}</p>
+<article class="board-post" data-post-id="{{ post.id }}">
+  <a class="board-back" href="/board">&larr; All Board Posts</a>
+  <p class="board-kicker"><span class="badge">{{ post.kind_label }}</span>
+    {% if post.neighbourhood %}· {{ post.neighbourhood|neighbourhood }}{% endif %}
+    · <time datetime="{{ post.created }}">{{ post.created|nicedatetime }}</time></p>
   <h1>{{ post.title }}</h1>
+  <p class="muted board-meta">Posted by <strong>{{ post.author_name }}</strong>{% if g.user and 'admin' in g.user.roles %} · <button type="button" class="admin-remove" title="Admin removal (DB pass pending)">Remove Post</button>{% endif %}</p>
   <p class="board-body">{{ post.body }}</p>
   {% for link in post.links or [] %}
-    {% if link is string %}
-      <p><a href="{{ link }}" target="_blank" rel="noopener">{{ link }}</a></p>
-    {% else %}
-      <p><a href="{{ link }}" target="_blank" rel="noopener">{{ link }}</a></p>
-    {% endif %}
+    <p><a href="{{ link }}" target="_blank" rel="noopener">{{ link }}</a></p>
   {% endfor %}
-  <p class="muted board-meta">Posted by {{ post.author_name }}</p>
-  <p class="shared-post board-meta" data-post-id="{{ post.id }}">
-    <button type="button" class="linklike copy-link" data-copy="/board/{{ post.id }}">Copy link</button>
-  </p>
 
   {% if mine_pending %}
   <p class="flash flash--ok">Your post is awaiting review. Only you and the admins can see it until it's approved.</p>
   {% endif %}
 
-  <a class="board-back" href="/board">&larr; All board posts</a>
+  <section class="replies" aria-label="Comments">
+    <h2>{{ reply_author|length }} {{ 'Comment' if reply_author|length == 1 else 'Comments' }}</h2>
 
-  <section class="replies" aria-label="Replies">
-    <h2>Replies</h2>
+    {% if g.user %}
+      <form method="post" action="/board/{{ post.id }}/reply" class="reply-composer reply-composer--expand">
+        <label class="visually_hidden" for="new-reply">Add a comment</label>
+        <textarea id="new-reply" name="text" rows="1" placeholder="Add a comment..." required></textarea>
+        <div class="reply-composer__foot">
+          <button type="reset" class="btn--secondary btn--small" onclick="this.blur();document.activeElement.blur()">Cancel</button>
+          <button type="submit" class="btn--small">Comment</button>
+        </div>
+      </form>
+    {% else %}
+      <a class="reply-prompt" href="/login?next=/board/{{ post.id }}">Sign in to add a comment...</a>
+    {% endif %}
+
     {% if reply_tree %}
       {% macro render_reply(r, children) %}
+        {%- set who = reply_author.get(r.id, 'A neighbour') -%}
         <li class="reply reply--depth-{{ r.depth }}">
-          <p>{{ r.text }}</p>
-          <p class="muted reply-meta">{{ reply_author.get(r.id, 'A neighbour') }} · {{ r.created }}
-            {% if g.user and r.depth < 2 %}
-            · <button type="button" class="linklike reply-toggle" data-reply-to="{{ r.id }}">Reply</button>
-            {% endif %}
-          </p>
-          {% if g.user and r.depth < 2 %}
-          <form class="reply-form hidden" method="post" action="/board/{{ post.id }}/reply">
-            <input type="hidden" name="parent_reply_id" value="{{ r.id }}">
-            <label class="visually_hidden" for="reply-{{ r.id }}">Reply</label>
-            <textarea id="reply-{{ r.id }}" name="text" required></textarea>
-            <button type="submit">Send reply</button>
-          </form>
-          {% endif %}
+          <div class="reply__row">
+            <span class="reply__avatar" aria-hidden="true">{{ (who[:1] or '?')|upper }}</span>
+            <div class="reply__body">
+              <p class="reply__meta"><strong>{{ who }}</strong> · <time datetime="{{ r.created }}">{{ r.created|nicedatetime }}</time>{% if g.user and 'admin' in g.user.roles %} · <button type="button" class="admin-remove" title="Admin removal (DB pass pending)">Remove</button>{% endif %}</p>
+              <p class="reply__text">{{ r.text }}</p>
+              {% if r.depth < 2 %}
+                {% if g.user %}
+                <details class="reply-inline">
+                  <summary>Reply</summary>
+                  <form class="reply-composer reply-composer--nested" method="post" action="/board/{{ post.id }}/reply">
+                    <input type="hidden" name="parent_reply_id" value="{{ r.id }}">
+                    <label class="visually_hidden" for="reply-{{ r.id }}">Comment</label>
+                    <textarea id="reply-{{ r.id }}" name="text" rows="2" placeholder="Write a reply..." required></textarea>
+                    <div class="reply-composer__foot">
+                      <button type="submit" class="btn--small">Comment</button>
+                    </div>
+                  </form>
+                </details>
+                {% else %}
+                <p class="reply-inline"><a class="reply-action" href="/login?next=/board/{{ post.id }}">Reply</a></p>
+                {% endif %}
+              {% endif %}
+            </div>
+          </div>
           {% if children.get(r.id) %}
           <ul class="reply-children">
             {% for child in children[r.id] %}{{ render_reply(child, children) }}{% endfor %}
@@ -55,16 +81,7 @@
         {% for r in reply_tree %}{{ render_reply(r, reply_children) }}{% endfor %}
       </ul>
     {% else %}
-      <p class="muted">No replies yet.</p>
-    {% endif %}
-
-    {% if g.user %}
-      <form method="post" action="/board/{{ post.id }}/reply" class="reply-form">
-        <h3>Reply to this post</h3>
-        <label class="visually_hidden" for="new-reply">Your reply</label>
-        <textarea id="new-reply" name="text" required></textarea>
-        <button type="submit">Send reply</button>
-      </form>
+      <p class="muted">No comments yet.</p>
     {% endif %}
   </section>
 </article>

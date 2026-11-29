@@ -1,12 +1,20 @@
 {% extends "base.html" %}
 {% block title %}{{ b.name|titlecase }} · Fergie{% endblock %}
+{% block head_meta %}
+<meta name="description" content="{{ (b.description or (b.subcategory or b.category_name or 'Local business') ~ ' in Fergie, Ontario')|truncate(160) }}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{ b.name|titlecase }} · Fergie, Ontario">
+<meta property="og:description" content="{{ (b.description or (b.subcategory or b.category_name or 'Local business') ~ ' in Fergie, Ontario')|truncate(160) }}">
+<meta property="og:url" content="{{ request.url }}">
+{% if jsonld %}<script type="application/ld+json">{{ jsonld|safe }}</script>{% endif %}
+{% endblock %}
 {% block head_extra %}<script src="/static/js/business.js" defer></script>{% endblock %}
 {% block content %}
 {%- set groups = b.attributes|attribute_groups -%}
 {%- set highlights = b.attributes|attribute_highlights -%}
 {%- set updates = (b.updates or [])|sort(attribute='created', reverse=true) -%}
 {%- set shoutouts = b.shoutouts|merge_notes -%}
-{%- set can_manage = b.viewer_is_verified_owner or b.can_suggest_edit or b.can_claim -%}
+{%- set is_admin = g.user and 'admin' in g.user.roles -%}
 <article class="business-page biz-page">
   <header class="biz-head">
     <div class="biz-head__main">
@@ -15,9 +23,9 @@
         {%- if b.address and b.address.neighbourhood %} · {{ b.address.neighbourhood|neighbourhood }}{% endif %}</p>
       <h1>{{ b.name|titlecase }}</h1>
       {% if b.status and b.status != 'open' %}
-        <p class="open-line open-no biz-status"><span class="badge badge--gone">Permanently closed</span></p>
+        <p class="open-line open-no biz-status"><span class="badge badge--gone">Permanently Closed</span></p>
       {% elif b.open_now.open is none %}
-        <p class="open-line open-unknown biz-status"><span class="badge badge--unknown">Hours not listed</span> <span class="biz-status__detail">Call ahead to check</span></p>
+        <p class="open-line open-unknown biz-status"><span class="badge badge--unknown">Hours Not Listed</span> <span class="biz-status__detail">Call ahead to check</span></p>
       {% elif b.open_now.open %}
         <p class="open-line open-yes biz-status"><span class="badge badge--open">Open</span>{% if b.status_detail %} <span class="biz-status__detail">{{ b.status_detail }}</span>{% endif %}</p>
       {% else %}
@@ -48,9 +56,9 @@
     <ul class="biz-tabs" data-tabs>
       <li><a href="#overview" data-tab="overview">Overview</a></li>
       {% if updates or b.deals %}<li><a href="#updates" data-tab="updates">Updates</a></li>{% endif %}
-      {% if shoutouts %}<li><a href="#neighbours" data-tab="neighbours">Neighbours</a></li>{% endif %}
+      <li><a href="#comments" data-tab="comments">Comments</a></li>
       <li><a href="#about" data-tab="about">About</a></li>
-      {% if can_manage %}<li><a href="#manage" data-tab="manage">{% if b.viewer_is_verified_owner %}Edit Page{% else %}Manage{% endif %}</a></li>{% endif %}
+      {% if b.viewer_is_verified_owner or is_admin %}<li><a href="#manage" data-tab="manage">Edit Page</a></li>{% endif %}
     </ul>
   </nav>
 
@@ -187,12 +195,12 @@
           <div class="biz-post"><span class="biz-post__tag">Update</span><p class="biz-post__text">{{ updates[0].text }}</p><p class="biz-post__date"><time datetime="{{ updates[0].created }}">{{ updates[0].created|nicedate }}</time></p></div>
           {% endif %}
           {% if shoutouts %}
-          <div class="biz-post"><span class="biz-post__tag">Neighbour</span><p class="biz-post__text biz-quote">“{{ shoutouts[0].text }}”</p><p class="biz-post__date"><time datetime="{{ shoutouts[0].created }}">{{ shoutouts[0].created|nicedate }}</time></p></div>
+          <div class="biz-post"><span class="biz-post__tag">Comment</span><p class="biz-post__text">{{ shoutouts[0].text }}</p><p class="biz-post__date">{{ shoutouts[0].author_line }} · <time datetime="{{ shoutouts[0].created }}">{{ shoutouts[0].created|nicedate }}</time></p></div>
           {% endif %}
           <p class="biz-more">
             {%- if updates %}<a href="#updates" data-tab-link="updates">All updates</a>{% endif %}
             {%- if updates and shoutouts %} · {% endif %}
-            {%- if shoutouts %}<a href="#neighbours" data-tab-link="neighbours">What neighbours say</a>{% endif -%}
+            {%- if shoutouts %}<a href="#comments" data-tab-link="comments">All comments</a>{% endif -%}
           </p>
         </div>
         {% endif %}
@@ -218,19 +226,59 @@
   </section>
   {% endif %}
 
-  {# ---------------- Neighbours ---------------- #}
-  {% if shoutouts %}
-  <section class="biz-panel" id="neighbours" data-panel="neighbours" aria-labelledby="neighbours-h">
-    <div class="portal-card biz-narrow biz-feed">
-      <h2 id="neighbours-h">What Neighbours Say</h2>
-      <ul class="biz-list">
+  {# ---------------- Comments ---------------- #}
+  <section class="biz-panel" id="comments" data-panel="comments" aria-labelledby="comments-h">
+    <div class="biz-comments">
+      <h2 id="comments-h" class="biz-comments__heading">{{ shoutouts|length }} {{ 'Comment' if shoutouts|length == 1 else 'Comments' }}</h2>
+      {% if g.user %}
+        <form method="post" action="/business/{{ b.id }}/comment" class="reply-composer reply-composer--expand">
+          <label class="visually_hidden" for="biz-new-comment">Add a comment</label>
+          <textarea id="biz-new-comment" name="text" rows="1" placeholder="Add a comment..." required></textarea>
+          <div class="reply-composer__foot">
+            <button type="reset" class="btn--secondary btn--small" onclick="this.blur();document.activeElement.blur()">Cancel</button>
+            <button type="submit" class="btn--small">Comment</button>
+          </div>
+        </form>
+      {% else %}
+        <a class="reply-prompt" href="/login?next=/business/{{ b.id }}">Sign in to add a comment...</a>
+      {% endif %}
+      {% if shoutouts %}
+      <ul class="biz-comments__list">
         {% for s in shoutouts %}
-        <li class="biz-post"><p class="biz-post__text biz-quote">“{{ s.text }}”</p><p class="biz-post__date">{{ s.count ~ ' neighbours' if s.count > 1 else 'A neighbour' }} · <time datetime="{{ s.created }}">{{ s.created|nicedate }}</time></p></li>
+        <li class="biz-comment">
+          <span class="biz-comment__avatar" aria-hidden="true">{{ s.initial }}</span>
+          <div class="biz-comment__body">
+            <p class="biz-comment__meta"><strong class="biz-comment__author">{{ s.author_line }}</strong> <time datetime="{{ s.created }}">{{ s.created|nicedate }}</time>{% if is_admin %} · <button type="button" class="admin-remove" title="Admin removal (DB pass pending)">Remove</button>{% endif %}</p>
+            <p class="biz-comment__text">{{ s.text }}</p>
+            {% set oreplies = b.comment_replies.get(s.key) or [] %}
+            {% for rep in oreplies %}
+            <div class="biz-owner-reply">
+              <p class="biz-owner-reply__meta"><strong>{{ b.name|titlecase }}</strong> <span class="badge badge--approved">Owner</span> · <time datetime="{{ rep.created }}">{{ rep.created|nicedate }}</time></p>
+              <p class="biz-owner-reply__text">{{ rep.text }}</p>
+            </div>
+            {% endfor %}
+            {% if b.viewer_is_verified_owner %}
+            <details class="reply-inline">
+              <summary>Reply as owner</summary>
+              <form class="reply-composer reply-composer--nested" method="post" action="/business/{{ b.id }}/comment/reply">
+                <input type="hidden" name="comment_key" value="{{ s.key }}">
+                <label class="visually_hidden" for="orep-{{ loop.index }}">Owner reply</label>
+                <textarea id="orep-{{ loop.index }}" name="text" rows="2" placeholder="Write a public reply from the owner..." required></textarea>
+                <div class="reply-composer__foot">
+                  <button type="submit" class="btn--small">Post Reply</button>
+                </div>
+              </form>
+            </details>
+            {% endif %}
+          </div>
+        </li>
         {% endfor %}
       </ul>
+      {% else %}
+      <p class="muted">No comments yet.</p>
+      {% endif %}
     </div>
   </section>
-  {% endif %}
 
   {# ---------------- About ---------------- #}
   <section class="biz-panel" id="about" data-panel="about" aria-labelledby="about-h">
@@ -258,18 +306,36 @@
       </div>
 
       <div class="biz-col">
-        {% if not can_manage %}
         <div class="portal-card claim-zone">
           {% if b.claim_status == 'verified' %}
           <h3 class="biz-title-row">Run By Its Owner <span class="badge badge--approved">Verified owner</span></h3>
           <p class="muted">This page is kept up to date by its verified owner.</p>
           {% elif b.claim_status == 'pending' %}
-          <h3>Claim Pending</h3>
-          <p class="biz-status"><span class="badge badge--pending">Claim pending review</span></p>
+          <h3>Ownership Claim Pending</h3>
+          <p class="biz-status"><span class="badge badge--pending">Claim Pending Review</span></p>
           {% else %}
           <h3>Run This Business?</h3>
+          {% if b.can_claim %}
+          <p class="muted biz-card-sub">Claim this page to update your hours, details, and announcements directly.</p>
+          <form method="post" action="/claim/{{ b.id }}" class="edit-form">
+            <label class="visually_hidden" for="claim-note">How can we verify you own this business?</label>
+            <textarea id="claim-note" name="note" rows="3" placeholder="How can we verify you? (business phone, email, or licence)"></textarea>
+            <button type="submit">Claim This Business</button>
+          </form>
+          {% else %}
           <p class="muted">{% if g.user is none %}<a href="/login">Sign in</a> to claim the page and keep it up to date.{% else %}This page hasn't been claimed yet.{% endif %}</p>
           {% endif %}
+          {% endif %}
+        </div>
+
+        {% if b.can_suggest_edit and not b.viewer_is_verified_owner %}
+        <div class="portal-card suggest-edit">
+          <h3>Suggest an Edit</h3>
+          <form method="post" action="/edit/{{ b.id }}" class="edit-form">
+            <label class="visually_hidden" for="se-note">What needs updating?</label>
+            <textarea id="se-note" name="note" rows="4" placeholder="Spot wrong hours, a new phone number, or something else that needs updating? Tell us here..." required></textarea>
+            <button type="submit">Send Suggestion</button>
+          </form>
         </div>
         {% endif %}
 
@@ -289,48 +355,90 @@
     </div>
   </section>
 
-  {# ---------------- Manage (owners, residents) ---------------- #}
-  {% if can_manage %}
+  {# ---------------- Edit Page (verified owners & admins) ---------------- #}
+  {% if b.viewer_is_verified_owner or is_admin %}
   <section class="biz-panel" id="manage" data-panel="manage" aria-labelledby="manage-h">
-    <div class="portal-card claim-zone biz-narrow">
-      <h2 id="manage-h">{% if b.viewer_is_verified_owner %}Edit Your Page{% else %}Help Keep This Page Right{% endif %}</h2>
-      {% if b.claim_status == 'pending' %}<p class="biz-status"><span class="badge badge--pending">Claim pending review</span></p>{% endif %}
-
-      {% if b.viewer_is_verified_owner %}
+    <div class="biz-grid2">
+      <div class="portal-card claim-zone">
+        <h2 id="manage-h" class="biz-title-row">Business Details <span class="badge badge--approved">{{ 'Admin' if is_admin and not b.viewer_is_verified_owner else 'Verified owner' }}</span></h2>
+        <p class="muted biz-edit-note">Saved live as verified owner.</p>
         <form method="post" action="/edit/{{ b.id }}" class="edit-form">
-          <p><strong>You're the verified owner.</strong> Your changes go live straight away, with your name on the source line.</p>
           <label for="ef-desc">Description</label>
-          <textarea id="ef-desc" name="field_description" rows="3">{{ b.description }}</textarea>
-          <label for="ef-phone">Phone</label>
-          <input id="ef-phone" name="field_phone" value="{{ b.phone or '' }}">
-          <label for="ef-own">Your words on the page</label>
-          <textarea id="ef-own" name="new_value_owner_content.text" rows="3">{{ b.owner_content.text if b.owner_content else '' }}</textarea>
+          <textarea id="ef-desc" name="field_description" rows="3">{{ b.description or '' }}</textarea>
+
+          <label for="ef-own">From the Owner</label>
+          <textarea id="ef-own" name="new_value_owner_content.text" rows="3" placeholder="A short note from you shown on the Overview tab...">{{ b.owner_content.text if b.owner_content else '' }}</textarea>
+
+          <div class="biz-form-row">
+            <div>
+              <label for="ef-phone">Phone</label>
+              <input id="ef-phone" name="field_phone" value="{{ b.phone or '' }}" placeholder="+1-519-555-0100">
+            </div>
+            <div>
+              <label for="ef-street">Street Address</label>
+              <input id="ef-street" name="field_address.street" value="{{ b.address.street if b.address else '' }}" placeholder="142 St. Andrew Street">
+            </div>
+          </div>
+
+          <div class="biz-form-row">
+            <div>
+              <label for="ef-web">Website</label>
+              <input id="ef-web" name="field_website" value="{{ b.website or '' }}" placeholder="https://example.ca">
+            </div>
+            <div>
+              <label for="ef-book">Booking Link</label>
+              <input id="ef-book" name="field_booking_url" value="{{ b.booking_url or '' }}" placeholder="https://...">
+            </div>
+          </div>
+
+          <label for="ef-hours">Hours Note</label>
+          <input id="ef-hours" name="field_hours_note" value="{{ b.hours_note or '' }}" placeholder="e.g. Open late on hockey nights">
+
           <button type="submit">Save Changes</button>
         </form>
-      {% elif b.can_suggest_edit %}
-        <details class="suggest-edit" open>
-          <summary>Suggest an edit</summary>
-          <form method="post" action="/edit/{{ b.id }}">
-            <input type="hidden" name="field" value="description">
-            <label for="spu-desc">What should the description say?</label>
-            <textarea id="spu-desc" name="new_value" rows="3">{{ b.description or '' }}</textarea>
-            <label for="se-note">Anything the admins should know</label>
-            <input id="se-note" name="note">
-            <button type="submit">Send Suggestion</button>
-          </form>
-        </details>
-      {% endif %}
+      </div>
 
-      {% if b.can_claim %}
-        <details class="claim-form">
-          <summary>Claim this business</summary>
-          <form method="post" action="/claim/{{ b.id }}">
-            <label for="claim-note">How can an admin check it's yours? (phone, licence, anything)</label>
-            <input id="claim-note" name="note">
-            <button type="submit">Send Claim</button>
+      <div class="biz-col">
+        <div class="portal-card">
+          <h3>Post an Update</h3>
+          <form method="post" action="/business/{{ b.id }}/update" class="edit-form">
+            <label class="visually_hidden" for="ef-upd">Update text</label>
+            <textarea id="ef-upd" name="text" rows="3" placeholder="Share a seasonal menu, holiday hours, or news..." required></textarea>
+            <button type="submit">Post Update</button>
           </form>
-        </details>
-      {% endif %}
+        </div>
+
+        <div class="portal-card">
+          <h3>Add a Deal</h3>
+          <form method="post" action="/business/{{ b.id }}/deal" class="edit-form">
+            <label for="ef-deal">Offer</label>
+            <textarea id="ef-deal" name="text" rows="2" placeholder="e.g. Day-old loaves half price after 3 pm" required></textarea>
+            <div class="biz-form-row">
+              <div>
+                <label for="ef-deal-start">Starts (optional)</label>
+                <input id="ef-deal-start" type="date" name="starts">
+              </div>
+              <div>
+                <label for="ef-deal-end">Ends (optional)</label>
+                <input id="ef-deal-end" type="date" name="ends">
+              </div>
+            </div>
+            <button type="submit">Add Deal</button>
+          </form>
+        </div>
+        {% if is_admin %}
+        <div class="portal-card">
+          <h3>Admin Controls</h3>
+          <p class="muted biz-card-sub">Remove this listing or clear its owner verification.</p>
+          <div class="acct-qactions">
+            {% if b.claim_status == 'verified' %}
+            <button type="button" class="btn btn--secondary btn--small" data-confirm="Do you want to revoke this owner's verification?">Revoke Owner</button>
+            {% endif %}
+            <button type="button" class="btn btn--danger btn--small" data-confirm="Do you want to delete this listing? This action cannot be undone.">Delete Listing</button>
+          </div>
+        </div>
+        {% endif %}
+      </div>
     </div>
   </section>
   {% endif %}

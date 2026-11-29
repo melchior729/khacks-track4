@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% from "_notice_icon.html" import notice_icon %}
+{% block title %}{{ n.title }} · Town Notices · Fergie{% endblock %}
+{% block content %}
+<article class="notice-page wo-page wo-detail">
+  <p class="wo-back"><a href="/notices">&larr; All Town Notices</a></p>
+  <p class="kicker wo-kicker wo-kicker--ic">{{ notice_icon(n.kind, 'wo-notice__ic wo-notice__ic--sm') }}{{ n.kind_label }}{% if n.area_label %} · {{ n.area_label }}{% endif %}</p>
+  <h1>{{ n.title }}</h1>
+  <p class="wo-notice__badges wo-notice__badges--detail">
+    {% if n.is_active %}<span class="badge badge--open">Active</span>{% else %}<span class="badge badge--closed">Resolved</span>{% endif %}
+    <span class="badge badge--{{ n.severity }}">{{ n.severity_label }}</span>
+  </p>
+
+  <blockquote class="wo-desc{% if n.is_alert %} wo-desc--alert{% endif %}">{{ n.text }}</blockquote>
+
+  <div class="portal-card wo-facts">
+    <p class="wo-fact"><span class="wo-fact__label">Status</span><span>{% if n.is_active %}Active{% if n.expires_nice %} (expected clear by {{ n.expires_nice }}){% endif %}{% else %}Resolved on {{ n.resolved_nice }}{% endif %}</span></p>
+    {% if n.area_label %}<p class="wo-fact"><span class="wo-fact__label">Area</span><span>{{ n.area_label }}</span></p>{% endif %}
+    <p class="wo-fact"><span class="wo-fact__label">Issued</span><span>{{ n.issued_nice }}</span></p>
+    {% if n.is_active and n.expires_nice %}<p class="wo-fact"><span class="wo-fact__label">Expected</span><span>{{ n.expires_nice }}</span></p>{% endif %}
+    {% if n.resolved_nice %}<p class="wo-fact"><span class="wo-fact__label">Resolved</span><span>{{ n.resolved_nice }}</span></p>{% endif %}
+  </div>
+
+  <p class="wo-actions">
+    {% if n.street_label %}<a class="btn btn--secondary" href="{{ url_for('business_directory', q=n.street_label) }}">Businesses on {{ n.street_label }}</a>{% endif %}
+    <button type="button" class="btn btn--secondary copy-link" data-copy="/notices/{{ n.id }}">Copy Link</button>
+  </p>
+</article>
+{% endblock %}

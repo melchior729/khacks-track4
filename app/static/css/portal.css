@@ -31,7 +31,7 @@ img { max-width: 100%; }
 a { color: var(--link); }
 a:visited { color: var(--link-visited); }
 a:hover { color: var(--primary-hover); }
-h1, h2, .page-heading { font-family: var(--serif); line-height: 1.15; }
+h1, h2, .page-heading { font-family: var(--sans); line-height: 1.15; }
 h1, .page-heading { font-size: clamp(1.9rem, 5vw, 2.6rem); margin: 0.2rem 0 0.8rem; }
 h2 { font-size: clamp(1.4rem, 4vw, 1.7rem); margin: 1.6rem 0 0.6rem; }
 h3 { font-family: var(--sans); font-size: 1.15rem; line-height: 1.3; margin: 1.2rem 0 0.4rem; }
@@ -65,7 +65,7 @@ main#main { max-width: var(--maxw); margin: 0 auto; padding: 40px 16px 28px; }
 }
 .portal-card--link { display: block; text-decoration: none; color: var(--text); }
 .portal-card--link:hover { border-color: var(--primary); }
-.portal-card__kicker { font-size: 0.85rem; font-weight: 600; color: var(--text-soft); margin: 0 0 0.2rem; }
+.portal-card__kicker { font-size: 0.89rem; font-weight: 600; color: var(--text-soft); margin: 0 0 0.2rem; }
 .portal-card__heading { font-family: var(--sans); font-size: 1.2rem; font-weight: 700; line-height: 1.3; margin: 0 0 0.3rem; }
 .portal-card__heading a { color: var(--text); text-decoration: none; }
 .portal-card__heading a:hover { color: var(--primary); text-decoration: underline; }
@@ -77,7 +77,7 @@ main#main { max-width: var(--maxw); margin: 0 auto; padding: 40px 16px 28px; }
 .card-grid .portal-card { margin: 0; }
 /* ---------- badges ---------- */
 .badge {
-  display: inline-block; font-size: 0.8rem; font-weight: 600; line-height: 1.5;
+  display: inline-block; font-size: 0.89rem; font-weight: 600; line-height: 1.4;
   padding: 2px 10px; border-radius: var(--radius-pill);
   border: 1px solid var(--line); background: var(--surface-2); color: var(--text);
   vertical-align: middle;
@@ -118,6 +118,22 @@ button, input[type="submit"] { font: inherit; }
 .btn--danger, .btn--danger:visited { background: var(--error); border-color: var(--error); color: var(--on-error); }
 .btn--danger:hover { background: var(--error); border-color: var(--error); color: var(--on-error); filter: brightness(0.9); }
 .btn--small { min-height: 36px; font-size: 0.9rem; padding: 0 14px; }
+/* restrained inline admin control (visible only to admins) */
+.admin-remove {
+  display: inline; min-height: 0; padding: 0; border: 0; background: none;
+  color: var(--text-faint); font: 600 0.86rem/1 var(--sans); cursor: pointer;
+}
+.admin-remove:hover { background: none; border: 0; color: var(--error); text-decoration: underline; }
+/* centered confirmation modal for remove/delete actions */
+.confirm-dialog {
+  width: min(24rem, calc(100vw - 32px)); padding: 22px 24px; margin: auto;
+  background: var(--surface); color: var(--text); border: 1px solid var(--line);
+  border-radius: 14px; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.32);
+}
+.confirm-dialog::backdrop { background: rgba(20, 19, 16, 0.55); backdrop-filter: blur(2px); }
+.confirm-dialog__title { font-family: var(--sans); font-size: 1.2rem; font-weight: 700; margin: 0 0 6px; }
+.confirm-dialog__msg { margin: 0 0 18px; color: var(--text-soft); font-size: 0.96rem; line-height: 1.5; }
+.confirm-dialog__actions { display: flex; justify-content: flex-end; gap: 10px; }
 .btn--wide { width: 100%; }
 /* ---------- forms (landing: 48px fields) ---------- */
 label { display: block; font-weight: 600; margin: 0.9rem 0 0.3rem; }
@@ -133,7 +149,8 @@ fieldset { border: 1px solid var(--line); border-radius: 14px; padding: 0.8rem 1
 legend { font-weight: 700; padding: 0 0.3rem; }
 /* search rows: input + button on one line, like the landing hero */
 .search-form, .searchbox { display: flex; gap: 8px; max-width: 40rem; margin: 0 0 1rem; }
-.search-form input, .searchbox input { flex: 1; min-width: 0; max-width: none; }
+.search-form input, .searchbox input { flex: 1; min-width: 0; max-width: none; border-color: var(--line); }
+.search-form input:focus, .search-form input:focus-visible, .searchbox input:focus, .searchbox input:focus-visible { outline: none; border-color: var(--line); }
 /* ---------- chips (category filters, quick links) ---------- */
 .chips, .quick-cats ul { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 1.2rem; padding: 0; }
 .chips a, .quick-cats a {
@@ -161,23 +178,35 @@ th { font-size: 0.9rem; font-weight: 600; color: var(--text-soft); }
 .band--alt { background: var(--surface); border-block: 1px solid var(--line); }
 /* ---------- top bar (same as the landing page, solid instead of over the painting) ---------- */
 .site-header { background: var(--header-bg); color: var(--header-text); border-bottom: 1px solid var(--line); }
-.topbar__inner { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding-top: 20px; padding-bottom: 14px; }
-.site-header .brand { font: 600 1.55rem var(--brand); letter-spacing: 0.01em; color: var(--header-text); text-decoration: none; white-space: nowrap; }
+.topbar__inner { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 38px; padding-top: 14px; padding-bottom: 14px; }
+.site-header .brand {
+  display: inline-flex; align-items: center; height: 38px;
+  font: 600 1.55rem/1 var(--brand); letter-spacing: 0.01em; color: var(--header-text); text-decoration: none; white-space: nowrap;
+}
 .topbar__right { display: flex; align-items: center; gap: 22px; }
-.topbar__links { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 0; padding: 0; list-style: none; }
-.topbar__links a { text-decoration: none; font-weight: 600; color: var(--header-text); }
+.topbar__links { display: flex; align-items: center; gap: 22px; margin: 0; padding: 0; list-style: none; }
+.topbar__links li { display: flex; align-items: center; }
+.topbar__links a {
+  display: inline-flex; align-items: center; height: 38px;
+  text-decoration: none; font-weight: 600; line-height: 1; white-space: nowrap; color: var(--header-text);
+}
 .topbar__links a:hover { text-decoration: underline; color: var(--header-text); }
 .site-header a:visited { color: var(--header-text); }
 .site-header .signin, .site-header .signin:visited, .site-header .signout button {
-  display: inline-flex; align-items: center; min-height: 0;
+  display: inline-flex; align-items: center; height: 38px; min-height: 0;
   background: var(--surface); color: var(--primary); border: 1px solid var(--line);
-  padding: 6px 14px; border-radius: 8px; text-decoration: none;
-  font: 700 0.95rem/1.5 var(--sans); white-space: nowrap; cursor: pointer;
+  padding: 0 14px; border-radius: 8px; text-decoration: none;
+  font: 700 0.95rem/1 var(--sans); white-space: nowrap; cursor: pointer;
 }
 .site-header .signin:hover, .site-header .signout button:hover { background: var(--surface); color: var(--primary-hover); border-color: var(--primary); }
 .signout { display: flex; align-items: center; gap: 10px; margin: 0; }
 .signout__name { font-weight: 600; color: var(--header-text-soft); white-space: nowrap; }
-.site-header .theme-toggle { color: var(--header-text); border-color: var(--header-text-soft); }
+.site-header .signout__link, .site-header .signout__link:visited { color: var(--header-text); text-decoration: none; }
+.site-header .signout__link:hover { text-decoration: underline; }
+.site-header .theme-toggle {
+  width: 38px; height: 38px; min-height: 0; padding: 0;
+  background: transparent; color: var(--header-text); border-color: var(--header-text-soft);
+}
 .menu { display: none; position: relative; }
 .menu summary {
   list-style: none; cursor: pointer; color: var(--header-text); font-weight: 700;

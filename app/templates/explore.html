@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Fergie — the town portal{% endblock %}
+{% block title %}Explore Fergie · Fergie{% endblock %}
 {% block content %}
 <div class="wo-page wo-explore">
   <h1>Explore Fergie</h1>
@@ -21,7 +21,7 @@
 
   <div class="front-grid wo-hub">
     <section class="portal-card wo-hub__card" aria-labelledby="front-events">
-      <h2 id="front-events"><a href="/events">This week</a></h2>
+      <h2 id="front-events"><a href="/events">Upcoming Events</a></h2>
       {% if events %}
         <ul class="wo-mini">
           {% for e in events %}
@@ -29,43 +29,43 @@
             <a class="wo-mini__main" href="/events/{{ e.id }}">{{ e.title }}</a>
             <span class="wo-mini__sub">{{ e.starts_dt.strftime('%a %b %d, %I:%M %p') }}
               {% if e.venue_name %}· {{ e.venue_name }}{% endif %}
-              {% if e.is_free %}· free{% endif %}</span>
+              {% if e.is_free %}· Free{% endif %}</span>
           </li>
           {% endfor %}
         </ul>
       {% else %}<p class="muted">Nothing scheduled this week.</p>{% endif %}
-      <p class="wo-more"><a href="/events">See all events</a></p>
+      <p class="wo-more"><a href="/events">See All Events</a></p>
     </section>
 
     <section class="portal-card wo-hub__card" aria-labelledby="front-notices">
-      <h2 id="front-notices"><a href="/notices">Notices</a></h2>
+      <h2 id="front-notices"><a href="/notices">Town Notices</a></h2>
       {% if notices %}
         <ul class="wo-mini">
           {% for n in notices %}
           <li>
-            <span class="notice-line"><span class="badge badge--{{ n.severity }}">{{ n.kind|replace('_',' ') }}</span></span>
-            <span class="wo-mini__main wo-mini__main--plain">{{ n.text }}</span>
-            <span class="wo-mini__sub">{{ n.street }}</span>
+            <span class="notice-line"><span class="badge badge--{{ n.severity }}">{{ n.kind|replace('_',' ')|titlecase }}</span></span>
+            <a class="wo-mini__main wo-mini__main--plain" href="/notices/{{ n.id }}">{{ n.text }}</a>
+            {% if n.street %}<span class="wo-mini__sub">{{ n.street }}</span>{% endif %}
           </li>
           {% endfor %}
         </ul>
       {% else %}<p class="muted">No notices right now.</p>{% endif %}
-      <p class="wo-more"><a href="/notices">All notices</a></p>
+      <p class="wo-more"><a href="/notices">All Town Notices</a></p>
     </section>
 
     <section class="portal-card wo-hub__card wo-hub__wide" aria-labelledby="front-board">
-      <h2 id="front-board"><a href="/board">New on the board</a></h2>
+      <h2 id="front-board"><a href="/board">New on the Board</a></h2>
       {% if board %}
         <ul class="wo-mini wo-mini--cols">
           {% for p in board %}
           <li>
             <a class="wo-mini__main" href="/board/{{ p.id }}">{{ p.title }}</a>
-            <span class="wo-mini__sub">{{ p.kind|replace('_',' ') }}{% if p.neighbourhood %} · {{ p.neighbourhood|replace('-',' ') }}{% endif %}</span>
+            <span class="wo-mini__sub">{{ p.kind|replace('_',' ')|titlecase }}{% if p.neighbourhood %} · {{ p.neighbourhood|neighbourhood }}{% endif %}</span>
           </li>
           {% endfor %}
         </ul>
       {% else %}<p class="muted">The board is quiet.</p>{% endif %}
-      <p class="wo-more"><a href="/board">Visit the board</a></p>
+      <p class="wo-more"><a href="/board">Visit Community Board</a></p>
     </section>
   </div>
 </div>

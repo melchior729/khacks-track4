@@ -1,41 +1,79 @@
 {% extends "base.html" %}
-{% block title %}Events · Fergie{% endblock %}
+{% block title %}Upcoming Events · Fergie{% endblock %}
 {% block content %}
 <div class="wo-page">
-  <h1>Events</h1>
-  <p class="lede">Next {{ days }} days in Fergie.</p>
-  <ul class="chips wo-chips" aria-label="Choose how far ahead to look">
-    <li><a href="/events?days=7"{% if days == 7 %} aria-current="page"{% endif %}>This week</a></li>
-    <li><a href="/events?days=30"{% if days == 30 %} aria-current="page"{% endif %}>This month</a></li>
-    <li><a href="/events?days=365"{% if days == 365 %} aria-current="page"{% endif %}>This year</a></li>
-  </ul>
+  <h1 class="page-heading">Upcoming Events</h1>
+
   {% if events %}
-  {% set ns = namespace(month='') %}
-  <ul class="wo-events event-list">
-    {% for e, mod in moderation %}
-    {% set m = e.starts_dt.strftime('%B %Y') %}
-    {% if m != ns.month %}
-    {% set ns.month = m %}
-    <li class="wo-monthhead" aria-hidden="true">{{ m }}</li>
-    {% endif %}
-    <li class="wo-event">
-      <div class="wo-date" aria-hidden="true">
-        <span class="wo-date__mon">{{ e.starts_dt.strftime('%b') }}</span>
-        <span class="wo-date__day">{{ e.starts_dt.strftime('%d')|int }}</span>
+  <div class="wo-cal-layout" data-today="{{ today_iso }}" data-is-admin="{{ '1' if g.user and 'admin' in g.user.roles else '' }}">
+    <aside class="wo-cal-card" aria-label="Event Calendar" hidden id="woCalCard">
+      <div class="wo-cal-nav">
+        <div class="wo-cal-dd" id="woCalDropdown">
+          <button type="button" class="wo-cal-dd__btn" id="woCalMonthBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="woCalMonthMenu">
+            <span class="wo-cal-dd__label" id="woCalMonthDisplay">November</span>
+            <svg class="wo-cal-dd__chev" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+          <ul class="wo-cal-dd__menu" id="woCalMonthMenu" role="listbox" aria-label="Select Month" hidden></ul>
+        </div>
+        <div class="wo-cal-nav__btns">
+          <button type="button" class="wo-cal-btn" id="woCalToday">Today</button>
+          <div class="wo-cal-nav__arrows">
+            <button type="button" class="wo-cal-btn wo-cal-btn--icon" id="woCalPrev" aria-label="Previous Month">‹</button>
+            <button type="button" class="wo-cal-btn wo-cal-btn--icon" id="woCalNext" aria-label="Next Month">›</button>
+          </div>
+        </div>
       </div>
-      <div class="wo-event__body">
-        <p class="wo-event__title"><a href="/events/{{ e.id }}">{{ e.title }}</a>
-          {% if e.is_free %}<span class="badge badge--free">free</span>{% endif %}
-          {% if mod %}<span class="badge badge--pending">mod: {{ mod }}</span>{% endif %}</p>
-        <p class="wo-event__when">{{ e.starts_dt.strftime('%a %b %d, %I:%M %p') }}{% if e.ends_dt %} – {{ e.ends_dt.strftime('%I:%M %p') }}{% endif %}
-          {% if e.venue_name %}· {{ e.venue_name }}{% elif e.location_text %}· {{ e.location_text }}{% endif %}</p>
-        {% if e.description %}<p class="wo-event__desc">{{ e.description|truncate(160) }}</p>{% endif %}
+
+      <div class="wo-cal-weekdays" aria-hidden="true">
+        <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
       </div>
-    </li>
-    {% endfor %}
-  </ul>
+      <div class="wo-cal-grid" id="woCalGrid" role="grid" aria-label="Days of the month"></div>
+      <p class="wo-cal-meta" id="woCalMeta"></p>
+    </aside>
+
+    <section class="wo-agenda" aria-label="Events List">
+      <div class="wo-agenda-bar" hidden id="woAgendaBar">
+        <h2 class="wo-agenda-bar__title" id="woAgendaTitle"></h2>
+        <div class="wo-agenda-controls">
+          <button type="button" class="wo-filter-pill" id="woFreeOnly" aria-pressed="false">Free Only</button>
+        </div>
+      </div>
+
+      <div id="woEventsContainer">
+        {% set ns = namespace(month='') %}
+        <ul class="wo-events event-list">
+          {% for e, mod in moderation %}
+          {% set m = e.starts_dt.strftime('%B %Y') %}
+          {% if m != ns.month %}
+          {% set ns.month = m %}
+          <li class="wo-monthhead" aria-hidden="true">{{ m }}</li>
+          {% endif %}
+          <li class="wo-event">
+            <div class="wo-date" aria-hidden="true">
+              <span class="wo-date__mon">{{ e.starts_dt.strftime('%b') }}</span>
+              <span class="wo-date__day">{{ e.starts_dt.strftime('%d')|int }}</span>
+            </div>
+            <div class="wo-event__body">
+              <p class="wo-event__title"><a href="/events/{{ e.id }}">{{ e.title }}</a>
+                {% if e.is_free %}<span class="badge badge--free">Free</span>{% endif %}
+                {% if mod and mod != 'approved' %}<span class="badge badge--pending">{{ mod|titlecase }}</span>{% endif %}</p>
+              <p class="wo-event__when">{{ e.starts_dt.strftime('%a %b %d, %I:%M %p') }}{% if e.ends_dt %} – {{ e.ends_dt.strftime('%I:%M %p') }}{% endif %}
+                {% if e.venue_name %}· {{ e.venue_name }}{% elif e.location_text %}· {{ e.location_text }}{% endif %}</p>
+              {% if e.description %}<p class="wo-event__desc">{{ e.description|truncate(160) }}</p>{% endif %}
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </section>
+  </div>
+
+  <script type="application/json" id="wo-events-data">{{ events_payload | tojson }}</script>
+  <script src="/static/js/events.js" defer></script>
   {% else %}
-  <div class="empty-state"><p>Nothing scheduled in the next {{ days }} days.</p><p><a class="btn" href="/events?days=30">Look 30 days out</a></p></div>
+  <div class="empty-state"><p>Nothing scheduled right now.</p></div>
   {% endif %}
 </div>
 {% endblock %}

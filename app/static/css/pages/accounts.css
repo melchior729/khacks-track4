@@ -1,26 +1,56 @@
 /* Page-group styles: accounts. Colours only from theme.css tokens. */
-.acct-page { max-width: none; margin: 1.5rem auto 2.5rem; text-align: center; }
-.acct-page h1, .acct-head h1, .acct-prose h1, .acct-dash h1 { font-family: var(--serif); }
+.acct-page { max-width: none; margin: 1.5rem auto 2.5rem; }
+.acct-page h1, .acct-head h1, .acct-prose h1, .acct-dash h1 { font-family: var(--sans); }
 .acct-card {
-  max-width: 30rem; margin: 0 auto; padding: 1.75rem 1.5rem;
+  max-width: 36rem; margin: 0 auto; padding: 2rem 2rem 1.75rem;
   background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow); text-align: left;
 }
-.acct-card h1 { margin-top: 0; }
-.acct-card .lede { color: var(--text-soft); }
-.acct-roles { display: grid; gap: 0.8rem; margin: 1.4rem 0 1rem; }
+.acct-card .page-heading, .acct-card h1 { margin: 0 0 0.4rem; }
+.acct-card .lede { color: var(--text-soft); margin: 0 0 1.4rem; }
+.acct-roles { display: grid; gap: 12px; margin: 0; }
 .acct-roles form { margin: 0; }
 .acct-role-btn {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem;
-  width: 100%; min-height: 4.2rem; padding: 0.7rem 1.1rem; text-align: left;
-  white-space: normal; line-height: 1.3;
+  display: flex; align-items: center; gap: 16px;
+  width: 100%; min-height: 4.5rem; padding: 14px 16px;
+  background: var(--surface-raised); color: var(--text);
+  border: 1px solid var(--line); border-radius: 12px;
+  text-align: left; white-space: normal; line-height: 1.35; font-weight: 400;
+  transition: border-color 120ms ease, background 120ms ease;
 }
-.acct-role-desc { font-size: 0.9rem; font-weight: 400; opacity: 0.9; }
-.acct-alt { margin: 1.2rem 0 0; }
-.acct-card .flash { margin-top: 1rem; }
-.acct-form { text-align: left; margin-top: 1.2rem; }
+.acct-role-btn:hover {
+  background: var(--bg); color: var(--text); border-color: var(--primary);
+}
+.acct-role__ic {
+  flex: none; display: grid; place-items: center;
+  width: 46px; height: 46px; border-radius: 10px;
+  border: 1px solid var(--line);
+}
+.acct-role__ic svg, .acct-role__arrow svg {
+  width: 22px; height: 22px; fill: none; stroke: currentColor;
+  stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
+.acct-role__ic--resident { background: var(--ok-soft); color: var(--ok); border-color: var(--ok); }
+.acct-role__ic--owner { background: var(--highlight-soft); color: var(--warn); border-color: var(--highlight); }
+.acct-role__ic--admin { background: var(--primary-soft); color: var(--primary); border-color: var(--primary); }
+.acct-role__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.acct-role__name { font-size: 1.05rem; font-weight: 700; color: var(--text); }
+.acct-role-btn:hover .acct-role__name { color: var(--primary); }
+.acct-role__desc { font-size: 0.92rem; color: var(--text-soft); }
+.acct-role__arrow { flex: none; color: var(--text-faint); transition: transform 120ms ease, color 120ms ease; }
+.acct-role-btn:hover .acct-role__arrow { color: var(--primary); transform: translateX(3px); }
+
+.acct-foot {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px;
+  margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--line-soft);
+}
+.acct-foot__title { margin: 0; font-weight: 700; color: var(--text); }
+.acct-foot__sub { margin: 0; font-size: 0.92rem; color: var(--text-soft); }
+.acct-card .flash { margin: 0 0 1.2rem; }
+.acct-form { text-align: left; margin-top: 0.5rem; }
 .acct-form label { display: block; font-weight: 700; margin: 1rem 0 0.35rem; }
-.acct-form input, .acct-form select { width: 100%; box-sizing: border-box; }
+.acct-form label:first-child { margin-top: 0; }
+.acct-form input, .acct-form select { width: 100%; max-width: none; box-sizing: border-box; }
 .acct-form button { width: 100%; margin-top: 1.4rem; }
 
 /* privacy long-form */
@@ -47,9 +77,43 @@
 .acct-qitem .btn--reject { background: transparent; color: var(--primary); border: 1px solid var(--primary); }
 .acct-qitem .btn--reject:hover { background: var(--primary-soft); color: var(--primary-hover); }
 
-/* dashboards */
+/* dashboards & scrollable admin review queue module */
 .acct-dash { max-width: 48rem; }
-.acct-dash .muted {
-  border-left: 3px solid var(--primary); padding: 0.4rem 0 0.4rem 0.9rem; margin-top: 1.4rem;
+.admin-stats {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px;
+  margin: 0 0 20px;
 }
+.admin-stat {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  padding: 14px 16px; display: flex; flex-direction: column-reverse;
+}
+.admin-stat dt { font-size: 0.88rem; color: var(--text-soft); font-weight: 600; }
+.admin-stat dd { margin: 0 0 2px; font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+@media (max-width: 48rem) { .admin-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.admin-queue { padding: 0; overflow: hidden; }
+.admin-queue__head {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 16px;
+  padding: 18px 20px; border-bottom: 1px solid var(--line); background: var(--surface);
+}
+.admin-queue__head h2 { font-family: var(--sans); font-size: 1.2rem; margin: 0; }
+.admin-queue__sub { margin: 2px 0 0; font-size: 0.9rem; }
+.admin-qtab {
+  min-height: 34px; padding: 0 12px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--text); font: 600 0.9rem var(--sans); cursor: pointer;
+}
+.admin-qtab:hover { background: var(--surface); color: var(--primary); border: 0; }
+.admin-qtab[aria-current="true"] { background: var(--surface); color: var(--primary); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+
+.admin-queue__scroll { max-height: 32rem; overflow-y: auto; padding: 0 20px; }
+.admin-qrow {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px 20px;
+  padding: 16px 0;
+}
+.admin-qrow[hidden] { display: none; }
+.admin-qrow__main { flex: 1 1 24rem; min-width: 0; overflow-wrap: anywhere; }
+.admin-qrow__title { margin: 0 0 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.admin-qrow__meta { margin: 0; font-size: 0.9rem; }
+.admin-qrow__prop { margin: 6px 0 0; font-size: 0.88rem; color: var(--text-soft); }
+.admin-queue__empty { padding: 24px 0; text-align: center; margin: 0; }
 @media (max-width: 480px) { .acct-card { padding: 1.25rem 1rem; } }
