@@ -145,8 +145,10 @@ def business_insights(town, business_id: str, today: date | None = None) -> dict
     today = today or today_local()
     start = today - timedelta(days=WINDOW_DAYS - 1)
     seed_rows, led_to, seed_last = _seed()
-    # The owner checking their own page, or an admin reviewing it, isn't traffic.
-    insiders = set(town.verified_owner_ids(business_id))
+    # The owner or staff checking their own page, or an admin reviewing it,
+    # isn't traffic.
+    insiders = set(town.verified_owner_ids(business_id)) | {
+        r["user_id"] for r in town.business_roles if r.get("business_id") == business_id}
 
     def counts(uid: str | None) -> bool:
         if not uid:

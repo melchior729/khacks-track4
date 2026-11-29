@@ -185,6 +185,9 @@ def test_insights_count_only_visitors_who_accepted_cookies(runtime_db):
     with open(db_mod.SEED_DIR + "/activity.csv", newline="") as fh:
         rows = [r for r in csv.DictReader(fh) if r["business_id"] == "bannock-bakehouse"
                 and r["event"] == "page_view" and "2026-08-23" <= r["timestamp"][:10] <= "2026-11-20"]
+    insiders = set(runtime_db.verified_owner_ids("bannock-bakehouse")) | {
+        r["user_id"] for r in runtime_db.business_roles if r.get("business_id") == "bannock-bakehouse"}
+    rows = [r for r in rows if r["user_id"] not in insiders]  # the bakery's own people aren't traffic
     accepted = sum(1 for r in rows if r["consent"] == "accepted")
     assert 0 < i["views"] == accepted < len(rows)
     assert sum(w["views"] for w in i["weeks"]) <= i["views"]
