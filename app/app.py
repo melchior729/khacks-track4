@@ -153,6 +153,9 @@ def load_session_user() -> None:
     token = request.cookies.get(SESSION_COOKIE_NAME)
     if token:
         user = _read_session_token(token)
+        live = town.lookup_user(user["id"]) if user else None
+        if live and live.get("account_status") in ("suspended", "erased"):
+            user = None  # a suspended or erased account is signed out
         if user:
             # Sessions resolve roles from the live store, so they follow the
             # current seed even if the runtime store was rebound (tests,
@@ -1084,6 +1087,7 @@ def _business_context(b: dict) -> dict:
         "can_claim": viewer_is_resident and claim.get("status") == "unclaimed" and not viewer_is_verified_owner,
         "can_suggest_edit": viewer_is_resident and not viewer_is_verified_owner,
         "viewer_is_verified_owner": viewer_is_verified_owner,
+        "comment_block": _comment_block(b["id"]),
         "viewer_is_admin": viewer_is_admin,
         "plus": _plus_context(b["id"]) if (viewer_is_verified_owner or viewer_is_admin) else None,
         "edit_fields": EDITABLE_FIELDS,
@@ -1689,16 +1693,33 @@ def business_comment_reply_submit(business_id: str):
     return redirect(url_for("business_detail", business_id=business_id) + "#comments")
 
 
+def _comment_block(business_id: str) -> "str | None":
+    """Why the signed-in person can't comment here, or None if they can.
+    Seed rule: one per person per business, and never for your own."""
+    if not g.user:
+        return None
+    if town.is_business_insider(g.user["id"], business_id):
+        return "You can't comment on your own business."
+    if town.has_commented(g.user["id"], business_id):
+        return "You've already commented on this business."
+    return None
+
+
 @app.post("/business/<business_id>/comment")
 @require_role("resident", friendly="Only resident accounts can comment on businesses.")
 def business_comment_submit(business_id: str):
     business = town.get_business(business_id)
     if not business:
         abort(404)
+    back = url_for("business_detail", business_id=business_id) + "#comments"
+    block = _comment_block(business_id)
+    if block:
+        flash(block, "error")
+        return redirect(back)
     text = (request.form.get("text") or "").strip()
     if not text or len(text) > 600:
         flash("Comment must be between 1 and 600 characters.", "error")
-        return redirect(url_for("business_detail", business_id=business_id) + "#comments")
+        return redirect(back)
     cid = town.create_business_comment(
         business_id=business_id,
         author_user_id=g.user["id"],

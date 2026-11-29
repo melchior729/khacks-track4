@@ -67,3 +67,23 @@ def test_discovery_endpoints(anon_client):
     llms = anon_client.get("/llms.txt")
     assert llms.status_code == 200
     assert "Fergie" in llms.get_data(as_text=True)
+
+
+def test_jsonld_uses_the_seed_fields(anon_client):
+    """Changed holiday hours ("hours"), payment ("payment") and the seed's own
+    schema.org type all reach the JSON-LD."""
+    doc = _extract_jsonld(anon_client.get("/business/old-stone-mill").get_data(as_text=True))
+    special = {(s["validFrom"], s["opens"], s["closes"]) for s in doc["specialOpeningHoursSpecification"]}
+    assert ("2026-12-24", "09:00", "15:00") in special  # "Closing early", not dropped
+    assert ("2026-12-25", "00:00", "00:00") in special  # closed all day
+    assert "Cash" in doc["paymentAccepted"] and "Debit" in doc["paymentAccepted"]
+    doc = _extract_jsonld(anon_client.get("/business/riverside-players").get_data(as_text=True))
+    assert doc["@type"] == ["TheaterGroup", "LocalBusiness"]
+
+
+def test_jsonld_bounds_seasonal_hours_to_the_season(anon_client):
+    doc = _extract_jsonld(anon_client.get("/business/fergie-fish-and-chips").get_data(as_text=True))
+    weekly = doc["openingHoursSpecification"]
+    assert weekly and all(s["validFrom"].endswith("-04-15") and s["validThrough"].endswith("-10-15") for s in weekly)
+    # Holiday hours in December don't apply while it's closed for the season.
+    assert not doc.get("specialOpeningHoursSpecification")

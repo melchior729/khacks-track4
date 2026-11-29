@@ -1433,6 +1433,25 @@ class Town:
         )
         self.set_status("comment", comment_id, status, reviewed_by)  # covers seed comments too
 
+    def is_business_insider(self, user_id: str, business_id: str) -> bool:
+        """The verified owner, or anyone listed with a role at the business."""
+        return self.is_verified_owner(user_id, business_id) or any(
+            r.get("user_id") == user_id and r.get("business_id") == business_id for r in self.business_roles)
+
+    def has_commented(self, user_id: str, business_id: str) -> bool:
+        """One comment per person per business (seed README, shoutouts.json).
+        A comment an admin turned down doesn't use it up."""
+        decided = self.statuses("comment")
+        for sh in self.shoutouts:
+            if sh.get("business_id") == business_id and sh.get("author_user_id") == user_id \
+                    and (decided.get(sh.get("id")) or sh.get("status")) in ("approved", "pending"):
+                return True
+        with self._lock:
+            row = self._dbh.execute(
+                "SELECT 1 FROM business_comments WHERE business_id = ? AND author_user_id = ? "
+                "AND status IN ('approved', 'pending') LIMIT 1", (business_id, user_id)).fetchone()
+        return row is not None
+
     def shoutouts_for(self, business_id: str) -> list[dict]:
         decided = self.statuses("comment")
         out = [

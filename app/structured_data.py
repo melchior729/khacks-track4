@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import date
 
 _SCHEMA_DAY = {
     "mon": "https://schema.org/Monday",
@@ -73,28 +74,61 @@ _CAT_SCHEMA_TYPE = {
 }
 
 
-def _schema_type_for_business(b: dict) -> str:
+def _schema_type_for_business(b: dict) -> "str | list[str]":
+    # The seed names each business's schema.org type (a string, or a list
+    # like ["Museum", "LocalBusiness"]); only guess when it doesn't.
+    given = b.get("schema_type")
+    if isinstance(given, str) and given.strip():
+        return given.strip()
+    if isinstance(given, list):
+        types = [t.strip() for t in given if isinstance(t, str) and t.strip()]
+        if types:
+            return types if len(types) > 1 else types[0]
     sub = (b.get("subcategory") or "").strip().lower()
     if sub in _SUBCAT_SCHEMA_TYPE:
         return _SUBCAT_SCHEMA_TYPE[sub]
     return _CAT_SCHEMA_TYPE.get(b.get("category") or "", "LocalBusiness")
 
 
+def _season_window(b: dict, today: "date | None" = None) -> "tuple[str, str] | None":
+    """A seasonal business's current season, or its next one if it's closed
+    for the year now, as ISO dates. Seasons may wrap New Year."""
+    seasonal = b.get("seasonal") or {}
+    try:
+        f_m, f_d = (int(x) for x in str(seasonal["open_from"]).split("-"))
+        t_m, t_d = (int(x) for x in str(seasonal["open_to"]).split("-"))
+        if today is None:
+            from app.db import today_local
+            today = today_local()
+        for year in (today.year - 1, today.year, today.year + 1):
+            start = date(year, f_m, f_d)
+            end = date(year + (1 if (t_m, t_d) < (f_m, f_d) else 0), t_m, t_d)
+            if end >= today:
+                return start.isoformat(), end.isoformat()
+    except (KeyError, ValueError, TypeError):
+        return None
+    return None
+
+
 def _opening_hours_specs(b: dict) -> list[dict]:
     if (b.get("status") or "open") != "open":
         return []
     hours = b.get("hours") or {}
+    season = _season_window(b)  # weekly hours only hold within the season
     specs: list[dict] = []
     for day_key, schema_day in _SCHEMA_DAY.items():
         spans = hours.get(day_key) or []
         for span in spans:
             if isinstance(span, (list, tuple)) and len(span) == 2 and span[0] and span[1]:
-                specs.append({
+                spec = {
                     "@type": "OpeningHoursSpecification",
                     "dayOfWeek": schema_day,
                     "opens": str(span[0]),
                     "closes": str(span[1]),
-                })
+                }
+                if season:
+                    spec["validFrom"], spec["validThrough"] = season
+                specs.append(spec)
     return specs
 
 
@@ -102,9 +136,15 @@ def _special_hours_specs(b: dict) -> list[dict]:
     if (b.get("status") or "open") != "open":
         return []
     specs: list[dict] = []
+    from app.db import within_seasonal
     for exc in b.get("hours_exceptions") or []:
         d = exc.get("date")
         if not d:
+            continue
+        try:
+            if not within_seasonal(b, date.fromisoformat(d)):
+                continue  # closed for the season anyway, as the page says
+        except ValueError:
             continue
         if exc.get("closed"):
             specs.append({
@@ -115,7 +155,8 @@ def _special_hours_specs(b: dict) -> list[dict]:
                 "closes": "00:00",
             })
         else:
-            for span in exc.get("spans") or []:
+            # The seed keeps a changed day's hours under "hours".
+            for span in exc.get("hours") or exc.get("spans") or []:
                 if isinstance(span, (list, tuple)) and len(span) == 2:
                     specs.append({
                         "@type": "OpeningHoursSpecification",
@@ -181,8 +222,9 @@ def business_jsonld(b: dict, page_url: str) -> dict:
     if special:
         doc["specialOpeningHoursSpecification"] = special
 
-    if b.get("payment_methods"):
-        doc["paymentAccepted"] = ", ".join(str(p) for p in b["payment_methods"])
+    payment = b.get("payment") or b.get("payment_methods")
+    if payment:
+        doc["paymentAccepted"] = ", ".join(str(p).replace("_", " ").title() for p in payment)
     if b.get("languages"):
         doc["knowsLanguage"] = list(b["languages"])
 

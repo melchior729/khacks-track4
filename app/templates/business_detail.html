@@ -230,7 +230,9 @@
   <section class="biz-panel" id="comments" data-panel="comments" aria-labelledby="comments-h">
     <div class="biz-comments">
       <h2 id="comments-h" class="biz-comments__heading">{{ shoutouts|length }} {{ 'Comment' if shoutouts|length == 1 else 'Comments' }}</h2>
-      {% if g.user %}
+      {% if g.user and b.comment_block %}
+        <p class="muted biz-comments__note">{{ b.comment_block }}</p>
+      {% elif g.user %}
         <form method="post" action="/business/{{ b.id }}/comment" class="reply-composer reply-composer--expand">
           <label class="visually_hidden" for="biz-new-comment">Add a comment</label>
           <textarea id="biz-new-comment" name="text" rows="1" placeholder="Add a comment..." required></textarea>

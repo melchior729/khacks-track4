@@ -316,3 +316,27 @@ def test_owner_and_admin_visits_are_not_traffic(runtime_db, monkeypatch):
     for uid in ("u_demo_owner", "u_demo_admin", "u_demo_resident"):
         runtime_db.log_activity("page_view", user_id=uid, business_id="bannock-bakehouse")
     assert business_insights(runtime_db, "bannock-bakehouse")["views"] == before + 1  # only the resident
+
+
+def test_owner_cannot_comment_on_own_business(owner_client, runtime_db):
+    owner_client.post("/business/bannock-bakehouse/comment", data={"text": "Best bakery in town!"})
+    assert not [i for i in runtime_db.pending_queue_items()
+                if i["kind"] == "comment" and i["submitted_by"] == "u_demo_owner"]
+    page = owner_client.get("/business/bannock-bakehouse").get_data(as_text=True)
+    assert "comment on your own business." in page
+
+
+def test_one_comment_per_person_per_business(resident_client, runtime_db):
+    assert resident_client.post("/business/pizza-corners/comment", data={"text": "Great slices."}).status_code == 302
+    resident_client.post("/business/pizza-corners/comment", data={"text": "Still great."})
+    mine = [i for i in runtime_db.pending_queue_items() if i["kind"] == "comment"
+            and i["business_id"] == "pizza-corners" and i["submitted_by"] == "u_demo_resident"]
+    assert len(mine) == 1
+    assert "already commented" in resident_client.get("/business/pizza-corners").get_data(as_text=True)
+
+
+def test_suspended_account_is_signed_out(fresh_app):
+    c = fresh_app.test_client()
+    c.set_cookie(app_mod.SESSION_COOKIE_NAME, app_mod._make_session_token({"id": "u_spam"}))
+    assert c.post("/business/pizza-corners/comment", data={"text": "BUY NOW"}).status_code in (302, 401, 403)
+    assert not [i for i in app_mod.town.pending_queue_items() if i.get("submitted_by") == "u_spam"]
