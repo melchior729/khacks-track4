@@ -451,6 +451,23 @@ class Town:
                     results_count INTEGER
                 )
             """,
+            # Fergie Plus requests and subscriptions, one row per request.
+            # status: pending, active, rejected, withdrawn or cancelled.
+            "plus_subscriptions": """
+                CREATE TABLE IF NOT EXISTS plus_subscriptions (
+                    sub_id TEXT PRIMARY KEY,
+                    business_id TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    contact_name TEXT NOT NULL,
+                    contact_phone TEXT NOT NULL,
+                    requested_by TEXT NOT NULL,
+                    requested_at TEXT NOT NULL,
+                    decided_by TEXT,
+                    decided_at TEXT,
+                    started_on TEXT,
+                    ended_on TEXT
+                )
+            """,
             # An admin's decision about a seed item (read-only JSON) or a site
             # item: posts, replies, comments, events, listings, owners.
             "status_overrides": """
@@ -1210,6 +1227,73 @@ class Town:
             if r.get("user_id") == user_id and r.get("business_id") not in ids:
                 ids.append(r["business_id"])
         return [b for b in ids if b in self.businesses and self.is_verified_owner(user_id, b)]
+
+    # -- Fergie Plus (see app/plus.py) ---------------------------------------
+
+    def plus_latest(self, business_id: str) -> "dict | None":
+        with self._lock:
+            row = self._dbh.execute(
+                "SELECT * FROM plus_subscriptions WHERE business_id = ? "
+                "ORDER BY requested_at DESC, rowid DESC LIMIT 1", (business_id,)
+            ).fetchone()
+        return dict(row) if row else None
+
+    def plus_state(self, business_id: str) -> str | None:
+        """"active", "pending", or None (free)."""
+        latest = self.plus_latest(business_id)
+        return latest["status"] if latest and latest["status"] in ("active", "pending") else None
+
+    def request_plus(self, business_id: str, user_id: str, contact_name: str, contact_phone: str) -> str:
+        sub_id = self.next_id("plus")
+        self._execute(
+            "INSERT INTO plus_subscriptions (sub_id, business_id, status, contact_name, contact_phone, "
+            "requested_by, requested_at) VALUES (?,?,?,?,?,?,?)",
+            (sub_id, business_id, "pending", contact_name, contact_phone, user_id, now_iso()),
+        )
+        self._commit()
+        name = (self.businesses.get(business_id) or {}).get("name") or business_id
+        self.add_queue_item(kind="plus_request", target_id=sub_id, business_id=business_id,
+                            submitted_by=user_id, note=f"Fergie Plus for {name}. Contact: {contact_name}, {contact_phone}",
+                            payload={"contact_name": contact_name, "contact_phone": contact_phone})
+        return sub_id
+
+    def decide_plus(self, sub_id: str, approved: bool, decided_by: str) -> None:
+        self._execute(
+            "UPDATE plus_subscriptions SET status = ?, decided_by = ?, decided_at = ?, started_on = ? "
+            "WHERE sub_id = ? AND status = 'pending'",
+            ("active" if approved else "rejected", decided_by, now_iso(),
+             today_local().isoformat() if approved else None, sub_id),
+        )
+        self._commit()
+
+    def end_plus(self, business_id: str, ended_by: str) -> str | None:
+        """Cancel an active plan or withdraw a pending request. Returns what ended."""
+        latest = self.plus_latest(business_id)
+        if not latest or latest["status"] not in ("active", "pending"):
+            return None
+        if latest["status"] == "active":
+            self._execute(
+                "UPDATE plus_subscriptions SET status = 'cancelled', ended_on = ?, decided_by = ? WHERE sub_id = ?",
+                (today_local().isoformat(), ended_by, latest["sub_id"]),
+            )
+        else:
+            self._execute("UPDATE plus_subscriptions SET status = 'withdrawn' WHERE sub_id = ?", (latest["sub_id"],))
+            self._execute(
+                "UPDATE queue_items SET status = 'withdrawn', reviewed_at = ? "
+                "WHERE kind = 'plus_request' AND target_id = ? AND status = 'pending'",
+                (now_iso(), latest["sub_id"]),
+            )
+        self._commit()
+        return latest["status"]
+
+    def plus_billing(self) -> list[dict]:
+        """Every subscription that was ever approved, newest first."""
+        with self._lock:
+            rows = self._dbh.execute(
+                "SELECT * FROM plus_subscriptions WHERE started_on IS NOT NULL "
+                "ORDER BY started_on DESC, rowid DESC"
+            ).fetchall()
+        return [dict(r) for r in rows]
 
     # -- listings an admin removed -------------------------------------------
 

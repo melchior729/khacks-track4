@@ -62,3 +62,5 @@
   .od-grid { grid-template-columns: 1fr; }
   .od-chart { height: 140px; }
 }
+
+.od-plus-h { font-family: var(--sans); font-size: 1.3rem; margin: 26px 0 12px; }

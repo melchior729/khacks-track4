@@ -7,7 +7,8 @@ Two sources, read the same way:
 Only visits from people who accepted cookies count. The site logs nothing
 else (/api/activity checks consent), so the seed is held to the same rule.
 Owners see totals only, never who anyone was, and a search term shows only
-once at least two separate visits used it.
+once at least two separate visits used it. A Fergie neighbourhood shows
+only once three or more different signed-in residents visited from it.
 """
 from __future__ import annotations
 
@@ -21,6 +22,7 @@ from app.db import SEED_DIR, today_local
 
 WINDOW_DAYS = 90
 MIN_SEARCH_VISITS = 2  # a search term needs this many visits before it shows
+MIN_NEIGHBOURS = 3  # a neighbourhood needs this many different residents before it shows
 
 LEAD_LABELS = {
     "call": "Calls",
@@ -68,7 +70,8 @@ def _seed() -> tuple[dict, dict, date | None]:
             row = {"ts": r["timestamp"], "day": day, "event": r.get("event"),
                    "action": r.get("action") or None, "referrer": r.get("referrer") or None,
                    "device": r.get("device") or None, "region": r.get("visitor_region") or None,
-                   "query": (r.get("query") or "").strip().lower(), "business_id": r.get("business_id") or None}
+                   "query": (r.get("query") or "").strip().lower(), "business_id": r.get("business_id") or None,
+                   "user_id": r.get("user_id") or None}
             if row["business_id"]:
                 by_business[row["business_id"]].append(row)
             if r.get("session_id"):
@@ -91,7 +94,7 @@ def _seed() -> tuple[dict, dict, date | None]:
 def _live_rows(town, business_id: str) -> list[dict]:
     with town._lock:
         rows = town._dbh.execute(
-            "SELECT ts, event_type, action FROM activity_log WHERE business_id = ?",
+            "SELECT ts, event_type, action, user_id FROM activity_log WHERE business_id = ?",
             (business_id,),
         ).fetchall()
     out = []
@@ -99,7 +102,7 @@ def _live_rows(town, business_id: str) -> list[dict]:
         day = _day(r["ts"])
         if day:
             out.append({"day": day, "event": r["event_type"], "action": r["action"],
-                        "referrer": None, "device": None, "region": None})
+                        "referrer": None, "device": None, "region": None, "user_id": r["user_id"]})
     return out
 
 
@@ -112,12 +115,48 @@ def _breakdown(counter: Counter, labels: dict[str, str]) -> list[dict]:
     return rows
 
 
+def _neighbourhoods(town, signed_in_views: list[dict]) -> list[dict]:
+    """Views from signed-in residents by their Fergie neighbourhood. Groups of
+    fewer than MIN_NEIGHBOURS different people fold into "Other", and that is
+    left out too if it's still too small to hide anyone."""
+    people: dict[str, set] = defaultdict(set)
+    views: Counter = Counter()
+    for r in signed_in_views:
+        hood = ((town.lookup_user(r["user_id"]) or {}).get("profile") or {}).get("neighbourhood")
+        if hood:
+            people[hood].add(r["user_id"])
+            views[hood] += 1
+    shown: Counter = Counter()
+    other_people: set = set()
+    other_views = 0
+    for hood, who in people.items():
+        if len(who) >= MIN_NEIGHBOURS:
+            shown[hood] = views[hood]
+        else:
+            other_people |= who
+            other_views += views[hood]
+    if len(other_people) >= MIN_NEIGHBOURS:
+        shown["_other"] = other_views
+    names = {n["id"]: n["name"] for n in town.town.get("neighbourhoods") or []}
+    return _breakdown(shown, {**names, "_other": "Other Neighbourhoods"})
+
+
 def business_insights(town, business_id: str, today: date | None = None) -> dict:
     today = today or today_local()
     start = today - timedelta(days=WINDOW_DAYS - 1)
     seed_rows, led_to, seed_last = _seed()
+    # The owner checking their own page, or an admin reviewing it, isn't traffic.
+    insiders = set(town.verified_owner_ids(business_id))
+
+    def counts(uid: str | None) -> bool:
+        if not uid:
+            return True
+        if uid in insiders:
+            return False
+        return "admin" not in ((town.lookup_user(uid) or {}).get("roles") or [])
+
     rows = [r for r in seed_rows.get(business_id, []) + _live_rows(town, business_id)
-            if start <= r["day"] <= today]
+            if start <= r["day"] <= today and counts(r.get("user_id"))]
 
     views = [r for r in rows if r["event"] == "page_view"]
     leads = [r for r in rows if r["event"] == "contact_click"]
@@ -159,6 +198,10 @@ def business_insights(town, business_id: str, today: date | None = None) -> dict
         "sources": _breakdown(Counter(r["referrer"] for r in views if r["referrer"]), SOURCE_LABELS),
         "regions": _breakdown(Counter(r["region"] for r in views if r["region"] in REGION_LABELS), REGION_LABELS),
         "devices": _breakdown(Counter(r["device"] for r in views if r["device"]), DEVICE_LABELS),
+        "signed_in": _breakdown(Counter({"in": sum(1 for r in views if r.get("user_id")),
+                                         "out": sum(1 for r in views if not r.get("user_id"))}),
+                                {"in": "Signed-In Residents", "out": "Not Signed In"}),
+        "neighbourhoods": _neighbourhoods(town, [r for r in views if r.get("user_id")]),
         "busiest_day": WEEKDAYS[busiest] if busiest is not None else None,
         "searches": searches,
     }

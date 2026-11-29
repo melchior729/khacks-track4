@@ -352,3 +352,14 @@ th { font-size: 0.9rem; font-weight: 600; color: var(--text-soft); }
 @media (min-width: 720px) {
   .front-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Fergie Plus card: on the owner's business panel and their dashboard */
+.plus-card { margin: 0 0 16px; }
+.plus-card--offer { border-color: var(--primary); }
+.plus-card h2 { margin-top: 0; }
+.plus-card__lede { font-size: 1.1rem; margin: 0 0 12px; }
+.plus-card__actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.plus-card__actions form { margin: 0; }
+.plus-benefits { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 10px; }
+.plus-benefits li { display: flex; gap: 10px; align-items: flex-start; line-height: 1.45; }
+.plus-benefits .biz-ic { flex: none; margin-top: 3px; color: var(--primary); }

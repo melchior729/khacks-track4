@@ -49,36 +49,62 @@
     {% endif %}
   </section>
 
+  <section class="portal-card od-card" aria-labelledby="od-leads">
+    <h2 id="od-leads">How People Reached You</h2>
+    {{ breakdown(i.lead_types, "No calls, directions or website taps yet.") }}
+  </section>
+
+  {% if plus %}
+  <h2 class="od-plus-h">Fergie Plus</h2>
   <div class="od-grid">
-    <section class="portal-card od-card" aria-labelledby="od-leads">
-      <h2 id="od-leads">How People Reached You</h2>
-      {{ breakdown(i.lead_types, "No calls, directions or website taps yet.") }}
+    <section class="portal-card od-card" aria-labelledby="od-regions">
+      <h2 id="od-regions">Where Visitors Are From</h2>
+      {{ breakdown(i.regions, "Not recorded for these visits.") }}
+    </section>
+    <section class="portal-card od-card" aria-labelledby="od-hoods">
+      <h2 id="od-hoods">Fergie Neighbourhoods</h2>
+      {{ breakdown(i.neighbourhoods, "Not enough signed-in residents yet to show neighbourhoods without pointing to anyone.") }}
+      <p class="muted od-note">From signed-in residents. A neighbourhood shows once 3 or more different residents visited from it.</p>
+    </section>
+    <section class="portal-card od-card" aria-labelledby="od-signed">
+      <h2 id="od-signed">Signed In or Not</h2>
+      {{ breakdown(i.signed_in, "No visits yet.") }}
     </section>
     <section class="portal-card od-card" aria-labelledby="od-sources">
       <h2 id="od-sources">How They Found Your Page</h2>
       {{ breakdown(i.sources, "Not recorded for these visits.") }}
-    </section>
-    <section class="portal-card od-card" aria-labelledby="od-regions">
-      <h2 id="od-regions">Where Visitors Are From</h2>
-      {{ breakdown(i.regions, "Not recorded for these visits.") }}
     </section>
     <section class="portal-card od-card" aria-labelledby="od-devices">
       <h2 id="od-devices">What They Used</h2>
       {{ breakdown(i.devices, "Not recorded for these visits.") }}
       {% if i.busiest_day %}<p class="od-busy">Busiest day for views: <strong>{{ i.busiest_day }}</strong></p>{% endif %}
     </section>
+    <section class="portal-card od-card" aria-labelledby="od-search">
+      <h2 id="od-search">What They Searched</h2>
+      {% if i.searches %}
+      <ul class="od-terms">
+        {% for s in i.searches %}<li>{{ s.term }} <span>{{ s.count }}</span></li>{% endfor %}
+      </ul>
+      <p class="muted od-note">Visits that searched Fergie for this, then opened your page. A term shows once two or more visits used it.</p>
+      {% else %}
+      <p class="muted">No search has led here twice yet.</p>
+      {% endif %}
+    </section>
   </div>
-
-  <section class="portal-card od-card" aria-labelledby="od-search">
-    <h2 id="od-search">What They Searched Before Finding You</h2>
-    {% if i.searches %}
-    <ul class="od-terms">
-      {% for s in i.searches %}<li>{{ s.term }} <span>{{ s.count }}</span></li>{% endfor %}
+  {% else %}
+  <section class="portal-card od-card plus-card plus-card--offer" aria-labelledby="od-plus">
+    <h2 id="od-plus">See More With Fergie Plus</h2>
+    <ul class="plus-benefits">
+      {% for title, text in plus_benefits %}
+      <li><svg class="biz-ic biz-ic--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span><strong>{{ title }}.</strong> {{ text }}</span></li>
+      {% endfor %}
     </ul>
-    <p class="muted od-note">Number of visits that searched Fergie for this, then opened your page. A term shows once two or more visits used it.</p>
+    {% if plus_state == 'pending' %}
+    <p><span class="badge badge--pending">Waiting for Approval</span> Your request is with an admin.</p>
     {% else %}
-    <p class="muted">No search has led here twice yet.</p>
+    <p><a class="btn" href="/business/{{ business_id }}#manage">Get Fergie Plus · ${{ plus_price }} a Month</a></p>
     {% endif %}
   </section>
+  {% endif %}
 </section>
 {% endblock %}

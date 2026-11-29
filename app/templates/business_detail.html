@@ -358,6 +358,51 @@
   {# ---------------- Edit Page (verified owners & admins) ---------------- #}
   {% if b.viewer_is_verified_owner or is_admin %}
   <section class="biz-panel" id="manage" data-panel="manage" aria-labelledby="manage-h">
+    {% if b.viewer_is_verified_owner and b.plus %}{% set p = b.plus %}
+    <div class="portal-card plus-card{{ ' plus-card--offer' if not p.state }}" id="plus">
+      {% if p.state == 'active' %}
+      <h2 class="biz-title-row">You're on Fergie Plus <span class="badge badge--approved">Active</span></h2>
+      <p>Since {{ p.latest.started_on|nicedate }} · ${{ p.price }} a month · Owed so far: <strong>${{ p.owed }}</strong></p>
+      <p class="muted">No card is charged. Fergie keeps track of what's owed.</p>
+      <div class="plus-card__actions">
+        <a class="btn" href="/dashboard/owner/{{ b.id }}">See Your Full Traffic</a>
+        <form method="post" action="/business/{{ b.id }}/plus/cancel" data-swap="#plus">
+          <button type="submit" class="btn btn--secondary" data-confirm="Cancel Fergie Plus? Where visitors are from, how they found you and what they searched disappear from your dashboard right away. Your listing doesn't change.">Cancel Fergie Plus</button>
+        </form>
+      </div>
+      {% elif p.state == 'pending' %}
+      <h2 class="biz-title-row">Fergie Plus <span class="badge badge--pending">Waiting for Approval</span></h2>
+      <p>You asked on {{ p.latest.requested_at|nicedate }}. An admin will approve it soon. Nothing is owed until then.</p>
+      <form method="post" action="/business/{{ b.id }}/plus/cancel" data-swap="#plus">
+        <button type="submit" class="btn btn--secondary" data-confirm="Withdraw your Fergie Plus request?">Withdraw Request</button>
+      </form>
+      {% else %}
+      <h2>Get Fergie Plus</h2>
+      <p class="plus-card__lede">See how the town finds you. ${{ p.price }} a month, cancel any time.</p>
+      <ul class="plus-benefits">
+        {% for title, text in p.benefits %}
+        <li><svg class="biz-ic biz-ic--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span><strong>{{ title }}.</strong> {{ text }}</span></li>
+        {% endfor %}
+      </ul>
+      <p class="muted">Counts only: you see the town, never who anyone is. Plus never changes where your business shows up.</p>
+      {% if p.latest and p.latest.status == 'rejected' %}<p class="muted">Your last request wasn't approved. You can ask again.</p>{% endif %}
+      <form method="post" action="/business/{{ b.id }}/plus" class="edit-form plus-form" data-swap="#plus">
+        <div class="biz-form-row">
+          <div>
+            <label for="plus-name">Contact Name</label>
+            <input id="plus-name" name="contact_name" value="{{ g.user.display_name }}" required maxlength="80">
+          </div>
+          <div>
+            <label for="plus-phone">Phone</label>
+            <input id="plus-phone" name="contact_phone" type="tel" value="{{ b.phone or '' }}" required maxlength="40">
+          </div>
+        </div>
+        <label class="plus-agree"><input type="checkbox" name="agree" value="1" required> I agree to ${{ p.price }} a month, from the day an admin approves.</label>
+        <button type="submit">Request Fergie Plus</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
     <div class="biz-grid2">
       <div class="portal-card claim-zone">
         <h2 id="manage-h" class="biz-title-row">Business Details <span class="badge badge--approved">{{ 'Admin' if is_admin and not b.viewer_is_verified_owner else 'Verified owner' }}</span></h2>
@@ -430,6 +475,7 @@
         <div class="portal-card">
           <h3>Admin Controls</h3>
           <p class="muted biz-card-sub">Remove this listing or clear its owner verification.</p>
+          {% if b.plus and b.plus.state %}<p>Fergie Plus: <strong>{{ 'Active' if b.plus.state == 'active' else 'Waiting for approval' }}</strong>{% if b.plus.state == 'active' %} · ${{ b.plus.owed }} owed{% endif %}</p>{% endif %}
           <div class="acct-qactions">
             {% if b.claim_status == 'verified' %}
             <form method="post" action="/business/{{ b.id }}/revoke" class="admin-remove-form"><button type="submit" class="btn btn--secondary btn--small" data-confirm="Do you want to revoke this owner's verification? Their edits will go through review again.">Revoke Owner</button></form>

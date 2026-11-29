@@ -245,7 +245,8 @@
         var f = pendingForm;
         pendingForm = null;
         dlg.close();
-        if (f) f.submit();
+        // requestSubmit fires the submit event, so in-place forms stay in place
+        if (f) { if (f.requestSubmit) f.requestSubmit(); else f.submit(); }
       });
       dlg.addEventListener("click", function (ev) {
         if (ev.target === dlg) {
@@ -269,6 +270,29 @@
     });
   }
 
+  // -- 5. forms that update one part of the page in place ---------------------
+  // <form data-swap="#id">: post it, then swap that element from the page the
+  // server lands on. Without JavaScript it's a normal post and redirect.
+
+  function wireSwapForms() {
+    document.addEventListener("submit", function (ev) {
+      var form = ev.target.closest && ev.target.closest("form[data-swap]");
+      if (!form || !window.fetch || !window.DOMParser) return;
+      ev.preventDefault();
+      var sel = form.getAttribute("data-swap");
+      var btn = form.querySelector("button[type=submit], button:not([type])");
+      if (btn) btn.disabled = true;
+      fetch(form.action, { method: "POST", body: new FormData(form), credentials: "same-origin" })
+        .then(function (res) { return res.text().then(function (html) { return { url: res.url, html: html }; }); })
+        .then(function (r) {
+          var fresh = new DOMParser().parseFromString(r.html, "text/html").querySelector(sel);
+          var old = document.querySelector(sel);
+          if (fresh && old) { old.replaceWith(fresh); } else { window.location.href = r.url; }
+        })
+        .catch(function () { form.submit(); });
+    });
+  }
+
   // -- boot ------------------------------------------------------------------
 
   function boot() {
@@ -277,6 +301,7 @@
     wireContactBeacons();
     pageViewBeacon();
     wireRemoveConfirm();
+    wireSwapForms();
   }
 
   if (document.readyState === "loading") {

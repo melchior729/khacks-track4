@@ -205,3 +205,75 @@ def test_upcoming_events_start_today(runtime_db, monkeypatch):
     monkeypatch.setattr(db_mod, "today_local", lambda: date(2026, 12, 7))
     days = [e["starts"][:10] for e in runtime_db.upcoming_events(days=30)]
     assert days and min(days) >= "2026-12-07"
+
+
+# --- Fergie Plus ------------------------------------------------------------------------
+
+def test_fergie_plus_request_approve_cancel(owner_client, admin_client, runtime_db):
+    page = owner_client.get("/business/bannock-bakehouse").get_data(as_text=True)
+    assert "Get Fergie Plus" in page
+    dash = owner_client.get("/dashboard/owner/bannock-bakehouse").get_data(as_text=True)
+    assert "See More With Fergie Plus" in dash and "Fergie Neighbourhoods" not in dash
+
+    owner_client.post("/business/bannock-bakehouse/plus", data={"contact_name": "Jo", "contact_phone": "519-555-0100"})
+    assert runtime_db.plus_state("bannock-bakehouse") is None  # didn't agree to the price
+    owner_client.post("/business/bannock-bakehouse/plus",
+                      data={"contact_name": "Jo", "contact_phone": "519-555-0100", "agree": "1"})
+    assert runtime_db.plus_state("bannock-bakehouse") == "pending"
+    assert "Waiting for Approval" in owner_client.get("/business/bannock-bakehouse").get_data(as_text=True)
+
+    admin_client.post(f"/queue/{_pending(runtime_db, 'plus_request', business_id='bannock-bakehouse')['id']}/approve")
+    assert runtime_db.plus_state("bannock-bakehouse") == "active"
+    assert "You're on Fergie Plus" in owner_client.get("/business/bannock-bakehouse").get_data(as_text=True)
+    dash = owner_client.get("/dashboard/owner/bannock-bakehouse").get_data(as_text=True)
+    assert "Fergie Neighbourhoods" in dash and "Signed In or Not" in dash
+    admin = admin_client.get("/admin").get_data(as_text=True)
+    assert "Bannock Bakehouse" in admin and "$15" in admin
+
+    owner_client.post("/business/bannock-bakehouse/plus/cancel")
+    assert runtime_db.plus_state("bannock-bakehouse") is None
+    assert "Fergie Neighbourhoods" not in owner_client.get("/dashboard/owner/bannock-bakehouse").get_data(as_text=True)
+    assert runtime_db.plus_billing()[0]["status"] == "cancelled"  # what's owed stays on record
+
+
+def test_withdrawn_plus_request_leaves_the_queue(owner_client, runtime_db):
+    owner_client.post("/business/bannock-bakehouse/plus",
+                      data={"contact_name": "Jo", "contact_phone": "519-555-0100", "agree": "1"})
+    _pending(runtime_db, "plus_request", business_id="bannock-bakehouse")
+    owner_client.post("/business/bannock-bakehouse/plus/cancel")
+    assert not [i for i in runtime_db.pending_queue_items() if i["kind"] == "plus_request"]
+
+
+def test_only_the_verified_owner_can_request_plus(resident_client, owner_client, runtime_db):
+    data = {"contact_name": "Jo", "contact_phone": "519-555-0100", "agree": "1"}
+    assert resident_client.post("/business/bannock-bakehouse/plus", data=data).status_code == 403
+    assert owner_client.post("/business/pizza-corners/plus", data=data).status_code == 403
+    assert runtime_db.plus_state("pizza-corners") is None
+
+
+def test_plus_never_changes_order(owner_client, admin_client, runtime_db):
+    def order():
+        return [b["name"] for b in PublicSlice(runtime_db).call_tool("search_businesses", {"query": "bakery"})["businesses"]]
+    before = order()
+    owner_client.post("/business/bannock-bakehouse/plus",
+                      data={"contact_name": "Jo", "contact_phone": "519-555-0100", "agree": "1"})
+    admin_client.post(f"/queue/{_pending(runtime_db, 'plus_request')['id']}/approve")
+    assert order() == before
+    visitor = app_mod.app.test_client()  # no badge or label anywhere a visitor looks
+    assert "Plus" not in visitor.get("/business?q=bakery").get_data(as_text=True)
+    assert "Plus" not in visitor.get("/business/bannock-bakehouse").get_data(as_text=True)
+
+
+def test_months_billed():
+    from app.plus import months_billed, owed
+    assert months_billed(date(2026, 11, 29), date(2026, 11, 29)) == 1
+    assert months_billed(date(2026, 11, 29), date(2026, 12, 28)) == 1
+    assert months_billed(date(2026, 11, 29), date(2026, 12, 29)) == 2
+    assert owed({"started_on": "2026-11-29", "ended_on": "2027-01-05"}, date(2027, 3, 1)) == 30
+
+
+def test_owner_and_admin_visits_are_not_traffic(runtime_db, monkeypatch):
+    before = business_insights(runtime_db, "bannock-bakehouse")["views"]
+    for uid in ("u_demo_owner", "u_demo_admin", "u_demo_resident"):
+        runtime_db.log_activity("page_view", user_id=uid, business_id="bannock-bakehouse")
+    assert business_insights(runtime_db, "bannock-bakehouse")["views"] == before + 1  # only the resident

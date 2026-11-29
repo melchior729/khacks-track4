@@ -28,6 +28,7 @@ from flask import (
 import itsdangerous
 from werkzeug.middleware.proxy_fix import ProxyFix
 
+from app import plus as fergie_plus
 from app.analytics import business_insights
 from app.ask_fergie import ask_fergie, load_dotenv_if_present
 from app.db import Town, now_iso, today_iso, today_local, parse_seed_ts
@@ -1031,6 +1032,18 @@ def business_directory():
     )
 
 
+def _plus_context(business_id: str) -> dict:
+    latest = town.plus_latest(business_id)
+    state = latest["status"] if latest and latest["status"] in ("active", "pending") else None
+    return {
+        "state": state,
+        "latest": latest,
+        "price": fergie_plus.PRICE_PER_MONTH,
+        "benefits": fergie_plus.BENEFITS,
+        "owed": fergie_plus.owed(latest, today_local()) if state == "active" else 0,
+    }
+
+
 def _business_context(b: dict) -> dict:
     """Everything the business detail template needs, computed once."""
     from app.db import (
@@ -1063,6 +1076,7 @@ def _business_context(b: dict) -> dict:
         "can_suggest_edit": viewer_is_resident and not viewer_is_verified_owner,
         "viewer_is_verified_owner": viewer_is_verified_owner,
         "viewer_is_admin": viewer_is_admin,
+        "plus": _plus_context(b["id"]) if (viewer_is_verified_owner or viewer_is_admin) else None,
         "edit_fields": EDITABLE_FIELDS,
         "overlay_fields": ov,
         "provenance": provenance,
@@ -1870,6 +1884,7 @@ QUEUE_LABELS = {
     "reported_reply": ("Remove Reply", "Keep Reply"),
     "removal_request": ("Remove Listing", "Keep Listing"),
     "correction_flag": ("Mark Fixed", "Dismiss"),
+    "plus_request": ("Approve", "Decline"),
 }
 QUEUE_DONE = {
     ("reported_reply", "approve"): "Reply removed.",
@@ -1880,14 +1895,18 @@ QUEUE_DONE = {
     ("correction_flag", "reject"): "Flag dismissed.",
     ("edit", "approve"): "Edit approved. It's live on the page.",
     ("claim", "approve"): "Claim approved. They're now the verified owner.",
+    ("plus_request", "approve"): f"Fergie Plus is on. ${fergie_plus.PRICE_PER_MONTH} a month is now owed.",
+    ("plus_request", "reject"): "Fergie Plus request declined.",
 }
-QUEUE_GROUPS = {"correction_flag": "edit", "removal_request": "edit", "reported_reply": "reply"}
+QUEUE_GROUPS = {"correction_flag": "edit", "removal_request": "edit", "reported_reply": "reply",
+                "plus_request": "plus"}
 
 
 @app.template_filter("queue_kind")
 def queue_kind_label(kind):
     return {"reported_reply": "Reported Reply", "correction_flag": "Correction",
-            "removal_request": "Removal Request", "creator_work": "Creator Work"}.get(
+            "removal_request": "Removal Request", "creator_work": "Creator Work",
+            "plus_request": "Fergie Plus"}.get(
         kind, titlecase(str(kind or "").replace("_", " ")))
 
 
@@ -1916,6 +1935,9 @@ def _apply_queue_decision(item: dict, status: str, reviewer_id: str) -> None:
     elif kind == "removal_request":
         if approved and item.get("business_id"):
             town.remove_business(item["business_id"], reviewer_id)
+    elif kind == "plus_request":
+        if target:
+            town.decide_plus(target, approved, reviewer_id)
     elif kind == "claim" and status == "approved":
         town.set_verified_owner(item.get("business_id"), item.get("submitted_by"))
         with town._lock:
@@ -1947,7 +1969,13 @@ def _apply_queue_decision(item: dict, status: str, reviewer_id: str) -> None:
 @require_role("admin", friendly="The admin dashboard is for admin accounts only.")
 def admin_stub():
     removed = sorted(town.removed_businesses.values(), key=lambda b: (b.get("name") or "").lower())
-    return render_template("dashboard_admin.html", items=_decorated_queue_items(), removed=removed)
+    today = today_local()
+    billing = [{**sub, "business_name": (town.businesses.get(sub["business_id"]) or {}).get("name") or sub["business_id"],
+                "owed": fergie_plus.owed(sub, today)} for sub in town.plus_billing()]
+    return render_template("dashboard_admin.html", items=_decorated_queue_items(), removed=removed,
+                           billing=billing, billing_total=sum(b["owed"] for b in billing),
+                           plus_active=sum(1 for b in billing if b["status"] == "active"),
+                           plus_price=fergie_plus.PRICE_PER_MONTH)
 
 
 # ---------------------------------------------------------------------------
@@ -2047,8 +2075,52 @@ def owner_dashboard(business_id: str):
     if not _can_manage(business_id):
         flash("You're not the verified owner of that business.", "error")
         return redirect(url_for("business_detail", business_id=business_id))
+    state = town.plus_state(business_id)
     return render_template("dashboard_owner.html", business_id=business_id,
-                           business_name=business["name"], i=business_insights(town, business_id))
+                           business_name=business["name"], i=business_insights(town, business_id),
+                           plus=state == "active" or has_role("admin"), plus_state=state,
+                           plus_price=fergie_plus.PRICE_PER_MONTH, plus_benefits=fergie_plus.BENEFITS)
+
+
+# ---------------------------------------------------------------------------
+# Fergie Plus requests (app/plus.py): the verified owner asks, an admin
+# approves in the queue, and the owner can cancel any time.
+# ---------------------------------------------------------------------------
+
+
+@app.post("/business/<business_id>/plus")
+@require_role("business_owner", friendly="Fergie Plus is for verified business owners.")
+def plus_request(business_id: str):
+    if not town.get_business(business_id):
+        abort(404)
+    if not _is_verified_owner(business_id):
+        return render_template("error.html", code=403, message="Only the verified owner can request Fergie Plus."), 403
+    back = url_for("business_detail", business_id=business_id) + "#manage"
+    if town.plus_state(business_id):
+        flash("This business already has Fergie Plus or a request waiting.", "error")
+        return redirect(back)
+    name = " ".join((request.form.get("contact_name") or "").split())[:80]
+    phone = " ".join((request.form.get("contact_phone") or "").split())[:40]
+    if not name or not phone or request.form.get("agree") != "1":
+        flash(f"Add a contact name and phone, and tick the box to agree to ${fergie_plus.PRICE_PER_MONTH} a month.", "error")
+        return redirect(back)
+    town.request_plus(business_id, g.user["id"], name, phone)
+    flash("Request sent. An admin will approve it soon.", "ok")
+    return redirect(back)
+
+
+@app.post("/business/<business_id>/plus/cancel")
+@require_role(["business_owner", "admin"], any_of=True)
+def plus_cancel(business_id: str):
+    if not town.get_business(business_id):
+        abort(404)
+    if not _can_manage(business_id):
+        return render_template("error.html", code=403, message="Only the verified owner or an admin can change Fergie Plus."), 403
+    ended = town.end_plus(business_id, g.user["id"])
+    flash({"active": "Fergie Plus cancelled. Nothing more is owed from today.",
+           "pending": "Request withdrawn."}.get(ended, "This business doesn't have Fergie Plus."),
+          "ok" if ended else "error")
+    return redirect(url_for("business_detail", business_id=business_id) + "#manage")
 
 
 # ---------------------------------------------------------------------------

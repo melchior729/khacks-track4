@@ -30,6 +30,7 @@
       <li><button type="button" class="admin-qtab" data-q-filter="reply">Replies</button></li>
       <li><button type="button" class="admin-qtab" data-q-filter="comment">Comments</button></li>
       <li><button type="button" class="admin-qtab" data-q-filter="event">Events</button></li>
+      <li><button type="button" class="admin-qtab" data-q-filter="plus">Fergie Plus</button></li>
     </ul>
   </div>
 
@@ -74,6 +75,29 @@
     <div class="empty-state"><p>The review queue is empty. Nothing waiting on you.</p></div>
     {% endif %}
   </div>
+</section>
+
+<section class="portal-card admin-removed" aria-labelledby="plus-h">
+  <h2 id="plus-h">Fergie Plus</h2>
+  <p class="muted">{{ plus_active }} business{{ '' if plus_active == 1 else 'es' }} on Plus at ${{ plus_price }} a month. Nothing is charged for real; this is what's owed.</p>
+  {% if billing %}
+  <table class="admin-billing">
+    <thead><tr><th scope="col">Business</th><th scope="col">Plan</th><th scope="col">Since</th><th scope="col" class="num">Owed</th></tr></thead>
+    <tbody>
+      {% for b in billing %}
+      <tr>
+        <td><a href="/business/{{ b.business_id }}">{{ b.business_name }}</a></td>
+        <td>{{ 'Active' if b.status == 'active' else 'Cancelled ' ~ (b.ended_on|nicedate) }}</td>
+        <td>{{ b.started_on|nicedate }}</td>
+        <td class="num">${{ b.owed }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+    <tfoot><tr><th scope="row" colspan="3">Total Owed</th><td class="num"><strong>${{ billing_total }}</strong></td></tr></tfoot>
+  </table>
+  {% else %}
+  <p>No business has Fergie Plus yet. Requests arrive in the review queue.</p>
+  {% endif %}
 </section>
 
 {% if removed %}
