@@ -1,0 +1,13 @@
+<section class="portal-card od-card plus-card plus-card--offer">
+  <h2>See More With Fergie Plus</h2>
+  <ul class="plus-benefits">
+    {% for title, text in plus_benefits %}
+    <li><svg class="biz-ic biz-ic--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span><strong>{{ title }}.</strong> {{ text }}</span></li>
+    {% endfor %}
+  </ul>
+  {% if plus_state == 'pending' %}
+  <p><span class="badge badge--pending">Waiting for Approval</span> Your request is with an admin.</p>
+  {% else %}
+  <p><a class="btn" href="/business/{{ business_id }}#manage">Get Fergie Plus · ${{ plus_price }} a Month</a></p>
+  {% endif %}
+</section>

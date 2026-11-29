@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Owner Dashboard · {{ business_name }} · Fergie{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/css/pages/owner.css">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/css/pages/owner.css">
+<script src="/static/js/owner.js" defer></script>{% endblock %}
 {% macro breakdown(rows, empty) -%}
   {% if rows %}
   <ul class="od-list">
@@ -14,97 +15,207 @@
   </ul>
   {% else %}<p class="muted">{{ empty }}</p>{% endif %}
 {%- endmacro %}
+{% macro rates(rows, head, empty) -%}
+  {% if rows %}
+  {% set best = rows|selectattr('rate')|map(attribute='rate')|max if rows|selectattr('rate')|list else none %}
+  <table class="od-rates">
+    <thead><tr><th scope="col">{{ head }}</th><th scope="col" class="od-num">Visits</th><th scope="col" class="od-num">Became Leads</th></tr></thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <th scope="row">{{ r.label }}<span class="od-list__meter" aria-hidden="true"><span style="width: {{ r.share }}%"></span></span></th>
+        <td class="od-num">{{ r.count }}</td>
+        <td class="od-num">{% if r.rate is none %}<span class="muted" title="Fewer than 10 visits">–</span>{% elif r.rate == best %}<strong>{{ r.rate }}%</strong>{% else %}{{ r.rate }}%{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% if rows|rejectattr('rate')|list %}<p class="muted od-note">– means fewer than 10 visits, too few to say.</p>{% endif %}
+  {% else %}<p class="muted">{{ empty }}</p>{% endif %}
+{%- endmacro %}
+{% macro delta(n, unit='%') -%}
+  {% if n is not none %}<span class="od-delta">{% if n > 0 %}↑ {{ n }}{{ unit }}{% elif n < 0 %}↓ {{ -n }}{{ unit }}{% else %}No change{% endif %}</span>{% endif %}
+{%- endmacro %}
 {% block content %}
-<section class="acct-dash od">
+{% set here = url_for('owner_dashboard', business_id=business_id) %}
+<section class="acct-dash od" id="od" data-tab="{{ tab }}">
   <p class="od-back"><a href="/business/{{ business_id }}">← {{ business_name }}</a></p>
-  <h1>Your Page's Traffic</h1>
-  <p class="lede">The last 90 days, {{ i.start|nicedate }} to {{ i.end|nicedate }}. Counts only, from visitors who accepted cookies. Fergie never shows you who anyone was.</p>
 
-  <dl class="admin-stats" aria-label="Last 90 days">
-    <div class="admin-stat"><dt>Page Views</dt><dd>{{ i.views }}</dd></div>
-    <div class="admin-stat"><dt>Leads</dt><dd>{{ i.leads }}</dd></div>
-    <div class="admin-stat"><dt>Lead Rate</dt><dd>{{ i.lead_rate }}%</dd></div>
-    <div class="admin-stat"><dt>Shares</dt><dd>{{ i.shares }}</dd></div>
-  </dl>
-  <p class="muted od-def">A lead is a tap to call you, get directions, open your website or book.</p>
-
-  <section class="portal-card od-card" aria-labelledby="od-weeks">
-    <h2 id="od-weeks">Page Views by Week</h2>
-    <ol class="od-chart" aria-hidden="true">
-      {% for w in i.weeks %}
-      <li class="od-chart__col">
-        <span class="od-chart__bar" tabindex="0" style="height: {{ [w.height, 1]|max }}%"
-              data-tip="Week of {{ w.start|nicedate }}: {{ w.views }} view{{ '' if w.views == 1 else 's' }}, {{ w.leads }} lead{{ '' if w.leads == 1 else 's' }}"></span>
-        <span class="od-chart__x">{% if loop.index0 % 4 == 0 %}{{ w.start.strftime('%b') }} {{ w.start.day }}{% endif %}</span>
-      </li>
+  <div class="od-head">
+    <div>
+      <h1>Your Page's Traffic</h1>
+      <p class="lede od-dates">{{ i.start|daterange(i.end) }}</p>
+    </div>
+    <nav class="od-range" aria-label="Time range">
+      {% for key, n in ranges.items() %}
+      <a class="od-range__opt" data-od-nav href="{{ url_for('owner_dashboard', business_id=business_id, range=key, tab=tab) }}"{% if range_key == key %} aria-current="true"{% endif %}>{{ n }} Days</a>
       {% endfor %}
-    </ol>
-    <table class="visually-hidden">
-      <caption>Page views and leads by week</caption>
-      <tr><th scope="col">Week of</th><th scope="col">Views</th><th scope="col">Leads</th></tr>
-      {% for w in i.weeks %}<tr><td>{{ w.start|nicedate }}</td><td>{{ w.views }}</td><td>{{ w.leads }}</td></tr>{% endfor %}
-    </table>
-    {% if i.seed_through and i.seed_through < i.end %}
-    <p class="muted od-note">The demo's tracked visits run to {{ i.seed_through|nicedate }}. Visits since then are live.</p>
-    {% endif %}
-  </section>
-
-  <section class="portal-card od-card" aria-labelledby="od-leads">
-    <h2 id="od-leads">How People Reached You</h2>
-    {{ breakdown(i.lead_types, "No calls, directions or website taps yet.") }}
-  </section>
-
-  {% if plus %}
-  <h2 class="od-plus-h">Fergie Plus</h2>
-  <div class="od-grid">
-    <section class="portal-card od-card" aria-labelledby="od-regions">
-      <h2 id="od-regions">Where Visitors Are From</h2>
-      {{ breakdown(i.regions, "Not recorded for these visits.") }}
-    </section>
-    <section class="portal-card od-card" aria-labelledby="od-hoods">
-      <h2 id="od-hoods">Fergie Neighbourhoods</h2>
-      {{ breakdown(i.neighbourhoods, "Not enough signed-in residents yet to show neighbourhoods without pointing to anyone.") }}
-      <p class="muted od-note">From signed-in residents. A neighbourhood shows once 3 or more different residents visited from it.</p>
-    </section>
-    <section class="portal-card od-card" aria-labelledby="od-signed">
-      <h2 id="od-signed">Signed In or Not</h2>
-      {{ breakdown(i.signed_in, "No visits yet.") }}
-    </section>
-    <section class="portal-card od-card" aria-labelledby="od-sources">
-      <h2 id="od-sources">How They Found Your Page</h2>
-      {{ breakdown(i.sources, "Not recorded for these visits.") }}
-    </section>
-    <section class="portal-card od-card" aria-labelledby="od-devices">
-      <h2 id="od-devices">What They Used</h2>
-      {{ breakdown(i.devices, "Not recorded for these visits.") }}
-      {% if i.busiest_day %}<p class="od-busy">Busiest day for views: <strong>{{ i.busiest_day }}</strong></p>{% endif %}
-    </section>
-    <section class="portal-card od-card" aria-labelledby="od-search">
-      <h2 id="od-search">What They Searched</h2>
-      {% if i.searches %}
-      <ul class="od-terms">
-        {% for s in i.searches %}<li>{{ s.term }} <span>{{ s.count }}</span></li>{% endfor %}
-      </ul>
-      <p class="muted od-note">Visits that searched Fergie for this, then opened your page. A term shows once two or more visits used it.</p>
-      {% else %}
-      <p class="muted">No search has led here twice yet.</p>
-      {% endif %}
-    </section>
+      <details class="od-custom">
+        <summary class="od-range__opt"{% if range_key == 'custom' %} aria-current="true"{% endif %}>Custom</summary>
+        <form class="od-custom__form" method="get" action="{{ here }}" data-od-nav>
+          <input type="hidden" name="tab" value="{{ tab }}">
+          <label>From <input type="date" name="from" value="{{ i.start.isoformat() }}" min="{{ tracked_since.isoformat() if tracked_since else '' }}" max="{{ today.isoformat() }}" required></label>
+          <label>To <input type="date" name="to" value="{{ i.end.isoformat() }}" min="{{ tracked_since.isoformat() if tracked_since else '' }}" max="{{ today.isoformat() }}" required></label>
+          <button class="btn" type="submit">Apply</button>
+        </form>
+      </details>
+    </nav>
   </div>
-  {% else %}
-  <section class="portal-card od-card plus-card plus-card--offer" aria-labelledby="od-plus">
-    <h2 id="od-plus">See More With Fergie Plus</h2>
-    <ul class="plus-benefits">
-      {% for title, text in plus_benefits %}
-      <li><svg class="biz-ic biz-ic--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span><strong>{{ title }}.</strong> {{ text }}</span></li>
-      {% endfor %}
-    </ul>
-    {% if plus_state == 'pending' %}
-    <p><span class="badge badge--pending">Waiting for Approval</span> Your request is with an admin.</p>
-    {% else %}
-    <p><a class="btn" href="/business/{{ business_id }}#manage">Get Fergie Plus · ${{ plus_price }} a Month</a></p>
-    {% endif %}
+
+  <dl class="admin-stats od-tiles" aria-label="Totals for {{ i.start|daterange(i.end) }}">
+    <div class="admin-stat"><dt>Page Views</dt><dd>{{ i.views }}</dd>{{ delta(i.change.views) }}</div>
+    <div class="admin-stat"><dt>Leads</dt><dd>{{ i.leads }}</dd>{{ delta(i.change.leads) }}</div>
+    <div class="admin-stat"><dt>Lead Rate</dt><dd>{{ i.lead_rate if i.lead_rate is not none else 0 }}%</dd>{{ delta(i.change.lead_rate, ' pts') }}</div>
+    <div class="admin-stat"><dt>Shares</dt><dd>{{ i.shares }}</dd>{{ delta(i.change.shares) }}</div>
+  </dl>
+  {% if i.prev %}<p class="muted od-compare">Compared with the {{ i.days }} days before, {{ i.prev.start|daterange(i.prev.end) }}.</p>{% endif %}
+
+  {% set s = i.series %}
+  <section class="portal-card od-card" aria-labelledby="od-chart-h">
+    <div class="od-card__head">
+      <h2 id="od-chart-h">Views and Leads by {{ s.step|title }}</h2>
+      <ul class="od-legend">
+        <li><span class="od-key od-key--views" aria-hidden="true"></span>Page Views</li>
+        <li><span class="od-key od-key--leads" aria-hidden="true"></span>Leads</li>
+      </ul>
+    </div>
+    <div class="od-plot" aria-hidden="true">
+      <span class="od-plot__line" style="bottom: 100%"><span>{{ s.top }}</span></span>
+      {% if s.mid %}<span class="od-plot__line" style="bottom: 50%"><span>{{ s.mid|int }}</span></span>{% endif %}
+      <span class="od-plot__line od-plot__line--base" style="bottom: 0"><span>0</span></span>
+      <ol class="od-bars" style="--n: {{ s.buckets|length }}">
+        {% for b in s.buckets %}
+        <li class="od-bars__col" data-tip="{{ b.label }}&#10;{{ b.views }} view{{ '' if b.views == 1 else 's' }} · {{ b.leads }} lead{{ '' if b.leads == 1 else 's' }}">
+          <span class="od-bars__v" style="height: {{ b.views_h }}%"></span>
+          {% if b.leads %}<span class="od-bars__l" style="height: {{ b.leads_h }}%"></span>{% endif %}
+          {% if b.tick %}<span class="od-bars__x{{ ' od-bars__x--odd' if b.odd_tick }}">{{ b.tick_label }}</span>{% endif %}
+        </li>
+        {% endfor %}
+      </ol>
+    </div>
+    <details class="od-numbers">
+      <summary>See the Numbers</summary>
+      <table>
+        <thead><tr><th scope="col">{{ s.step|title }}</th><th scope="col" class="od-num">Page Views</th><th scope="col" class="od-num">Leads</th></tr></thead>
+        <tbody>{% for b in s.buckets %}<tr><td>{{ b.label }}</td><td class="od-num">{{ b.views }}</td><td class="od-num">{{ b.leads }}</td></tr>{% endfor %}</tbody>
+      </table>
+    </details>
   </section>
-  {% endif %}
+
+  <div class="od-tabs" role="tablist" aria-label="Traffic details">
+    {% for key, label in tabs.items() %}
+    <a class="od-tab" role="tab" id="od-tab-{{ key }}" aria-controls="od-panel-{{ key }}" data-od-tab="{{ key }}"
+       href="{{ url_for('owner_dashboard', business_id=business_id, tab=key, **range_args) }}"
+       aria-selected="{{ 'true' if tab == key else 'false' }}"{% if tab != key %} tabindex="-1"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </div>
+
+  {# ---- Overview ---- #}
+  <div class="od-panel" role="tabpanel" id="od-panel-overview" aria-labelledby="od-tab-overview"{% if tab != 'overview' %} hidden{% endif %}>
+    {% if plus %}
+    <section class="od-card" aria-labelledby="od-finds-h">
+      <h2 id="od-finds-h" class="od-section-h">What Stands Out</h2>
+      {% if i.findings %}
+      <ul class="od-finds">
+        {% for f in i.findings %}<li class="portal-card"><strong>{{ f.head }}</strong><span>{{ f.text }}</span></li>{% endfor %}
+      </ul>
+      {% else %}<p class="muted">Not enough visits in these dates to say much yet. Try a longer range.</p>{% endif %}
+    </section>
+    {% endif %}
+    <section class="portal-card od-card" aria-labelledby="od-leads-h">
+      <h2 id="od-leads-h">How People Reached You</h2>
+      {{ breakdown(i.lead_types, "No calls, directions or website taps in these dates.") }}
+    </section>
+    {% if not plus %}{% include "_plus_offer.html" %}{% endif %}
+  </div>
+
+  {# ---- Visitors ---- #}
+  <div class="od-panel" role="tabpanel" id="od-panel-visitors" aria-labelledby="od-tab-visitors"{% if tab != 'visitors' %} hidden{% endif %}>
+    {% if plus %}
+    <section class="portal-card od-card" aria-labelledby="od-sources-h">
+      <h2 id="od-sources-h">How They Found Your Page</h2>
+      {{ rates(i.sources, "Source", "Not recorded for these visits.") }}
+    </section>
+    <section class="portal-card od-card" aria-labelledby="od-regions-h">
+      <h2 id="od-regions-h">Where Visitors Are From</h2>
+      {{ rates(i.regions, "From", "Not recorded for these visits.") }}
+    </section>
+    <div class="od-grid">
+      <section class="portal-card od-card" aria-labelledby="od-hoods-h">
+        <h2 id="od-hoods-h">Fergie Neighbourhoods</h2>
+        {{ breakdown(i.neighbourhoods, "Not enough signed-in residents yet to show neighbourhoods without pointing to anyone.") }}
+        <p class="muted od-note">From signed-in residents. A neighbourhood shows once 3 or more different residents visited from it.</p>
+      </section>
+      <div class="od-stack">
+        <section class="portal-card od-card" aria-labelledby="od-signed-h">
+          <h2 id="od-signed-h">Signed In or Not</h2>
+          {{ breakdown(i.signed_in, "No visits in these dates.") }}
+        </section>
+        <section class="portal-card od-card" aria-labelledby="od-devices-h">
+          <h2 id="od-devices-h">What They Used</h2>
+          {{ breakdown(i.devices, "Not recorded for these visits.") }}
+        </section>
+      </div>
+    </div>
+    {% else %}{% include "_plus_offer.html" %}{% endif %}
+  </div>
+
+  {# ---- Timing ---- #}
+  <div class="od-panel" role="tabpanel" id="od-panel-timing" aria-labelledby="od-tab-timing"{% if tab != 'timing' %} hidden{% endif %}>
+    {% if plus %}
+    {% set pop = i.popular %}
+    <section class="portal-card od-card" aria-labelledby="od-pop-h">
+      <h2 id="od-pop-h">Popular Times</h2>
+      {% if pop.busiest %}
+      <p class="od-lead">Busiest: <strong>{{ pop.busiest.day }} {{ pop.busiest.part }}</strong>, with {{ pop.busiest.count }} view{{ '' if pop.busiest.count == 1 else 's' }}.</p>
+      <div class="od-heat-wrap">
+        <table class="od-heat">
+          <caption class="visually-hidden">Page views by day and time of day</caption>
+          <thead><tr><td></td>{% for d, short in pop.days %}<th scope="col"><span class="od-wide">{{ d }}</span><abbr class="od-narrow" title="{{ d }}">{{ short }}</abbr></th>{% endfor %}</tr></thead>
+          <tbody>
+            {% for row in pop.rows %}
+            <tr>
+              <th scope="row">{{ row.label }}</th>
+              {% for c in row.cells %}
+              <td class="od-heat__c od-heat__c--{{ c.level }}" data-tip="{{ c.day }} {{ row.label|lower }}&#10;{{ c.count }} view{{ '' if c.count == 1 else 's' }}">{{ c.count or '' }}</td>
+              {% endfor %}
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="od-heat-key muted" aria-hidden="true">Fewer
+        {% for n in range(1, 5) %}<span class="od-heat__c od-heat__c--{{ n }}"></span>{% endfor %} More</p>
+      <p class="muted od-note">Morning is 6 to 11 am, midday 11 to 2, afternoon 2 to 5, evening 5 to 9, night after 9.</p>
+      {% else %}<p class="muted">No visits in these dates.</p>{% endif %}
+    </section>
+    {% else %}{% include "_plus_offer.html" %}{% endif %}
+  </div>
+
+  {# ---- Searches ---- #}
+  <div class="od-panel" role="tabpanel" id="od-panel-searches" aria-labelledby="od-tab-searches"{% if tab != 'searches' %} hidden{% endif %}>
+    {% if plus %}
+    <section class="portal-card od-card" aria-labelledby="od-search-h">
+      <h2 id="od-search-h">What They Searched</h2>
+      {% if i.searches %}
+      <table class="od-rates od-searches">
+        <thead><tr><th scope="col">Search</th><th scope="col" class="od-num">Led to You</th><th scope="col" class="od-num">Your Share</th></tr></thead>
+        <tbody>
+          {% for t in i.searches %}
+          <tr>
+            <th scope="row">{{ t.term }}<span class="od-list__meter" aria-hidden="true"><span style="width: {{ t.share }}%"></span></span></th>
+            <td class="od-num">{{ t.count }} <small class="muted">of {{ t.total }}</small></td>
+            <td class="od-num">{{ t.share }}%</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <p class="muted od-note">Of everyone who searched Fergie for each term, how many then opened your page. A term shows once two or more visits used it.</p>
+      {% else %}<p class="muted">No search has led here twice in these dates.</p>{% endif %}
+    </section>
+    {% else %}{% include "_plus_offer.html" %}{% endif %}
+  </div>
+
+  <p class="muted od-foot">Counts only, from visitors who accepted cookies.{% if i.seed_through and i.seed_through < i.end %} The demo's tracked visits run to {{ i.seed_through|nicedate }}. Visits since then are live.{% endif %}</p>
 </section>
 {% endblock %}

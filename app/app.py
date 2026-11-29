@@ -29,7 +29,7 @@ import itsdangerous
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from app import plus as fergie_plus
-from app.analytics import business_insights
+from app.analytics import business_insights, pick_range, tracked_since, RANGES as TRAFFIC_RANGES
 from app.ask_fergie import ask_fergie, load_dotenv_if_present
 from app.db import Town, now_iso, today_iso, today_local, parse_seed_ts
 from app.mcp_server import handle_mcp_request
@@ -587,6 +587,15 @@ def titlecase(text):
 import re as _re
 
 _MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+@app.template_filter("daterange")
+def daterange(start, end):
+    """Two dates as 'Sep 1 – Nov 29, 2026' (the year once when they share it)."""
+    if start == end:
+        return nicedate(str(end))
+    head = f"{_MONTHS[start.month - 1]} {start.day}" + ("" if start.year == end.year else f", {start.year}")
+    return f"{head} – {nicedate(str(end))}"
 
 
 @app.template_filter("nicedate")
@@ -2076,10 +2085,19 @@ def owner_dashboard(business_id: str):
         flash("You're not the verified owner of that business.", "error")
         return redirect(url_for("business_detail", business_id=business_id))
     state = town.plus_state(business_id)
+    start, end, key = pick_range(request.args)
+    tab = request.args.get("tab") if request.args.get("tab") in OWNER_TABS else "overview"
+    range_args = {"from": start.isoformat(), "to": end.isoformat()} if key == "custom" else {"range": key}
     return render_template("dashboard_owner.html", business_id=business_id,
-                           business_name=business["name"], i=business_insights(town, business_id),
+                           business_name=business["name"],
+                           i=business_insights(town, business_id, start=start, end=end),
+                           range_key=key, range_args=range_args, ranges=TRAFFIC_RANGES,
+                           tab=tab, tabs=OWNER_TABS, tracked_since=tracked_since(), today=today_local(),
                            plus=state == "active" or has_role("admin"), plus_state=state,
                            plus_price=fergie_plus.PRICE_PER_MONTH, plus_benefits=fergie_plus.BENEFITS)
+
+
+OWNER_TABS = {"overview": "Overview", "visitors": "Visitors", "timing": "Timing", "searches": "Searches"}
 
 
 # ---------------------------------------------------------------------------

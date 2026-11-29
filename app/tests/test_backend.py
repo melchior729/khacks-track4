@@ -8,7 +8,7 @@ import pytest
 
 import app.app as app_mod
 import app.db as db_mod
-from app.analytics import business_insights
+from app.analytics import business_insights, pick_range
 from app.public_slice import PublicSlice
 from app.tests.conftest import sign_in
 
@@ -190,8 +190,44 @@ def test_insights_count_only_visitors_who_accepted_cookies(runtime_db):
     rows = [r for r in rows if r["user_id"] not in insiders]  # the bakery's own people aren't traffic
     accepted = sum(1 for r in rows if r["consent"] == "accepted")
     assert 0 < i["views"] == accepted < len(rows)
-    assert sum(w["views"] for w in i["weeks"]) <= i["views"]
-    assert all(s["count"] >= 2 for s in i["searches"])
+    assert sum(b["views"] for b in i["series"]["buckets"]) == i["views"]
+    assert all(s["count"] >= 2 and s["total"] >= s["count"] for s in i["searches"])
+
+
+def test_pick_range_presets_custom_and_fallback():
+    today = date(2026, 11, 29)
+    assert pick_range({"range": "30"}, today) == (date(2026, 10, 31), today, "30")
+    assert pick_range({"range": "nonsense"}, today)[2] == "90"
+    assert pick_range({"from": "2026-09-01", "to": "2026-09-30"}, today) == (date(2026, 9, 1), date(2026, 9, 30), "custom")
+    start, end, key = pick_range({"from": "2026-12-05", "to": "2027-01-01"}, today)  # future end is cut to today
+    assert end == today and start <= end and key == "custom"
+    assert pick_range({"from": "bad", "to": "2026-09-30"}, today)[2] == "90"
+
+
+def test_insights_follow_the_chosen_dates(runtime_db):
+    today = date(2026, 11, 29)
+    wide = business_insights(runtime_db, "bannock-bakehouse", today=today)
+    month = business_insights(runtime_db, "bannock-bakehouse", today=today, start=date(2026, 10, 31))
+    assert month["views"] < wide["views"]
+    assert month["series"]["step"] == "day" and len(month["series"]["buckets"]) == 30
+    # The 30 days before were tracked, so there's a comparison; before Aug 23 nothing was.
+    assert month["prev"] and month["change"]["views"] is not None
+    assert wide["prev"] is None and wide["change"]["views"] is None
+    # A lead rate only shows with 10 or more visits behind it.
+    assert all(r["rate"] is None or r["count"] >= 10 for r in wide["sources"] + wide["regions"])
+    assert wide["findings"] and all(f["head"] and f["text"] for f in wide["findings"])
+    assert sum(c["count"] for row in wide["popular"]["rows"] for c in row["cells"]) == wide["views"]
+
+
+def test_owner_dashboard_tabs_and_ranges(owner_client, admin_client):
+    page = admin_client.get("/dashboard/owner/bannock-bakehouse?range=30&tab=timing").get_data(as_text=True)
+    assert "Popular Times" in page and 'aria-current="true">30 Days' in page
+    assert 'id="od-panel-timing" aria-labelledby="od-tab-timing">' in page  # the chosen tab is the open one
+    assert "Counts only, from visitors who accepted cookies." in page
+    assert "Fergie never shows you who anyone was" not in page and "A lead is a tap" not in page
+    # Without Plus, the deeper tabs offer Plus instead of the data.
+    page = owner_client.get("/dashboard/owner/bannock-bakehouse?tab=visitors").get_data(as_text=True)
+    assert "See More With Fergie Plus" in page and "How They Found Your Page" not in page
 
 
 def test_live_page_views_count_for_the_owner(runtime_db, anon_client, monkeypatch):
