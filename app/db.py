@@ -493,6 +493,15 @@ class Town:
         cols = {r[1] for r in self._execute("PRAGMA table_info(activity_log)").fetchall()}
         if "referrer" not in cols:
             self._execute("ALTER TABLE activity_log ADD COLUMN referrer TEXT")
+        signup_cols = {r[1] for r in self._execute("PRAGMA table_info(users_signup)").fetchall()}
+        if "username" not in signup_cols:
+            self._execute("ALTER TABLE users_signup ADD COLUMN username TEXT")
+        if "password_hash" not in signup_cols:
+            self._execute("ALTER TABLE users_signup ADD COLUMN password_hash TEXT")
+        self._execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_signup_username "
+            "ON users_signup (username)"
+        )
         self._commit()
 
 
@@ -535,12 +544,16 @@ class Town:
         neighbourhood: str | None = None,
         roles: list | None = None,
         created_at: str | None = None,
+        username: str | None = None,
+        password_hash: str | None = None,
     ) -> dict:
         roles = roles or ["resident"]
+        username = username.strip().lower() if username else None
         self._execute(
             "INSERT OR IGNORE INTO users_signup "
-            "(user_id, display_name, email, neighbourhood, roles, created_at) "
-            "VALUES (?,?,?,?,?,?)",
+            "(user_id, display_name, email, neighbourhood, roles, created_at, "
+            "username, password_hash) "
+            "VALUES (?,?,?,?,?,?,?,?)",
             (
                 user_id,
                 display_name,
@@ -548,10 +561,27 @@ class Town:
                 neighbourhood,
                 json.dumps(roles),
                 created_at or now_iso(),
+                username,
+                password_hash,
             ),
         )
         self._commit()
         return self.lookup_user(user_id)
+
+    def find_signup_by_username(self, username: str | None):
+        """Signup row (including password_hash) for a username, or None.
+
+        Only the sign-in path should call this; lookup_user never exposes
+        the hash.
+        """
+        if not username or not isinstance(username, str):
+            return None
+        with self._lock:
+            row = self._dbh.execute(
+                "SELECT * FROM users_signup WHERE username = ?",
+                (username.strip().lower(),),
+            ).fetchone()
+        return dict(row) if row else None
 
     # -- board ---------------------------------------------------------------
 

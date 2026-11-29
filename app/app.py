@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from datetime import date
+from urllib.parse import urlsplit
 
 from flask import (
     Flask,
@@ -27,6 +29,7 @@ from flask import (
 )
 import itsdangerous
 from werkzeug.middleware.proxy_fix import ProxyFix
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from app import plus as fergie_plus
 from app.analytics import business_insights, pick_range, tracked_since, RANGES as TRAFFIC_RANGES
@@ -153,6 +156,64 @@ DEMO_LOGIN_MAP = {
     "demo_resident": "u_demo_resident",
     "demo_owner": "u_demo_owner",
 }
+
+
+def _safe_next(value: str | None) -> str:
+    """Return ``value`` only if it is a local path, else the home page."""
+    if (
+        isinstance(value, str)
+        and value.startswith("/")
+        and not value.startswith("//")
+        and not value.startswith("/\\")
+        and "\n" not in value
+        and "\r" not in value
+    ):
+        parts = urlsplit(value)
+        if not parts.scheme and not parts.netloc:
+            return value
+    return url_for("home")
+
+
+def _secure_cookie() -> bool:
+    """Secure flag for cookies: true behind HTTPS (ProxyFix reads the proto)."""
+    return request.is_secure
+
+
+def _origin_host(value: str) -> str | None:
+    """netloc of an Origin or Referer value, or None when it has none."""
+    try:
+        return urlsplit(value).netloc.lower() or None
+    except ValueError:
+        return None
+
+
+@app.before_request
+def check_request_origin():
+    """CSRF defence: verify Origin (or Referer) on state-changing requests.
+
+    Requests that send neither header (curl, MCP clients, the test client)
+    are allowed; SameSite=Lax cookies still cover browsers.
+    """
+    if request.method not in ("POST", "PUT", "PATCH", "DELETE"):
+        return None
+    origin = request.headers.get("Origin")
+    if origin is None:
+        origin = request.headers.get("Referer")
+    if origin is None:
+        return None
+    allowed = {request.host.lower()}
+    public = _origin_host((os.environ.get("FERGIE_PUBLIC_URL") or "").strip())
+    if public:
+        allowed.add(public)
+    if origin.strip() != "null" and _origin_host(origin.strip()) in allowed:
+        return None
+    message = "This request came from a different site, so it was blocked."
+    if request.path.startswith("/api/") or request.path.startswith("/mcp"):
+        return jsonify({"ok": False, "error": message}), 403
+    g.user = None  # runs before load_session_user; templates read g.user
+    return render_template(
+        "error.html", code=403, title="Request Blocked", message=message
+    ), 403
 
 
 @app.before_request
@@ -516,34 +577,93 @@ def login():
     return render_template("login.html")
 
 
+# Failed sign-in attempts per client address: 10 per 15 minutes.
+_LOGIN_FAILS: dict[str, list[float]] = {}
+_LOGIN_WINDOW = 15 * 60
+_LOGIN_MAX_FAILS = 10
+# Verified against when a username is unknown, so timing does not leak it.
+_DUMMY_HASH = generate_password_hash("not-a-real-password")
+
+
+def _login_blocked(key: str) -> bool:
+    import time
+
+    now = time.time()
+    recent = [t for t in _LOGIN_FAILS.get(key, []) if now - t < _LOGIN_WINDOW]
+    _LOGIN_FAILS[key] = recent
+    return len(recent) >= _LOGIN_MAX_FAILS
+
+
+def _login_failed(key: str) -> None:
+    import time
+
+    _LOGIN_FAILS.setdefault(key, []).append(time.time())
+
+
+def _session_response(user: dict, dest: str):
+    resp = redirect(dest)
+    resp.set_cookie(
+        SESSION_COOKIE_NAME,
+        _make_session_token(user),
+        max_age=60 * 60 * 24 * 14,
+        httponly=True,
+        samesite="Lax",
+        secure=_secure_cookie(),
+    )
+    return resp
+
+
 @app.post("/login")
 def login_post():
+    dest = _safe_next(request.args.get("next"))
     demo = request.form.get("demo", "")
+    if not demo and "username" in request.form:
+        return _credentials_login(dest)
     uid = DEMO_LOGIN_MAP.get(demo)
     if uid:
         user = town.lookup_user(uid)
         # Only the seed demo accounts may be signed in; runtime users can't
         # be one-click demo-logins.
         if user and user.get("is_demo"):
-            token = _make_session_token(user)
-            resp = redirect(request.args.get("next") or url_for("home"))
-            resp.set_cookie(
-                SESSION_COOKIE_NAME,
-                token,
-                max_age=60 * 60 * 24 * 14,
-                httponly=True,
-                samesite="Lax",
-            )
+            resp = _session_response(user, dest)
             log_activity_now("login", action=demo)
             return resp
     flash("Unknown demo account.", "error")
     return redirect(url_for("login"))
 
 
+def _credentials_login(dest: str):
+    key = request.remote_addr or "?"
+    username = (request.form.get("username") or "").strip().lower()
+    password = request.form.get("password") or ""
+    if _login_blocked(key):
+        return render_template(
+            "login.html",
+            error="Too many sign-in attempts. Try again in a few minutes.",
+            username=username,
+        ), 429
+    row = town.find_signup_by_username(username) if username and len(password) <= 128 else None
+    stored = (row or {}).get("password_hash") or _DUMMY_HASH
+    ok = check_password_hash(stored, password)
+    user = town.lookup_user(row["user_id"]) if row and ok else None
+    if not user or user.get("account_status") in ("suspended", "erased"):
+        _login_failed(key)
+        return render_template(
+            "login.html",
+            error="That username and password don't match.",
+            username=username,
+        ), 401
+    resp = _session_response(user, dest)
+    log_activity_now("login", action="password")
+    return resp
+
+
 @app.post("/logout")
 def logout():
     resp = redirect(url_for("home"))
-    resp.delete_cookie(SESSION_COOKIE_NAME)
+    resp.delete_cookie(
+        SESSION_COOKIE_NAME, httponly=True, samesite="Lax", secure=_secure_cookie()
+    )
     flash("Signed out.", "ok")
     return resp
 
@@ -576,26 +696,55 @@ def signup():
     return render_template("signup.html")
 
 
+_USERNAME_RE = re.compile(r"^[a-z0-9_-]+$")
+
+
 @app.post("/signup")
 def signup_post():
     display_name = (request.form.get("display_name") or "").strip()
-    email = (request.form.get("email") or "").strip()
+    username = (request.form.get("username") or "").strip().lower()
+    password = request.form.get("password") or ""
     neighbourhood = (request.form.get("neighbourhood") or "").strip() or None
 
+    def fail(message: str):
+        return render_template(
+            "signup.html",
+            error=message,
+            display_name=display_name,
+            username=username,
+            neighbourhood=neighbourhood,
+        ), 400
+
     if not display_name:
-        return render_template("signup.html", error="Pick a display name to sign up."), 400
+        return fail("Pick a display name to sign up.")
+    if len(display_name) > 60:
+        return fail("Display names can be up to 60 characters.")
+    if not 3 <= len(username) <= 24 or not _USERNAME_RE.match(username):
+        return fail("Usernames are 3 to 24 characters: lowercase letters, numbers, hyphens and underscores.")
+    if not 8 <= len(password) <= 128:
+        return fail("Passwords are 8 to 128 characters.")
+    taken = (
+        username.startswith("demo")
+        or username in {k.lower() for k in town.users}
+        or ("u_" + username) in {k.lower() for k in town.users}
+        or town.find_signup_by_username(username)
+    )
+    if taken:
+        return fail("That username is taken. Try another.")
 
     uid = "u_" + display_name.lower().replace(" ", "-")[:24] + "-" + town.next_id("n").split("_")[1][:6]
     user = town.signup_user(
         uid,
         display_name,
-        email=email,
+        email="",
         neighbourhood=neighbourhood,
         roles=["resident"],
+        username=username,
+        password_hash=generate_password_hash(password),
     )
-    token = _make_session_token(user)
-    resp = redirect(url_for("home"))
-    resp.set_cookie(SESSION_COOKIE_NAME, token, max_age=60 * 60 * 24 * 14, httponly=True, samesite="Lax")
+    if not user:
+        return fail("That username is taken. Try another.")
+    resp = _session_response(user, url_for("home"))
     flash("Welcome to the board. You're signed in as a resident.", "ok")
     return resp
 
@@ -2672,10 +2821,11 @@ def api_consent():
         max_age=15778476,  # six months, rolling
         httponly=False,    # read by the island JS
         samesite="Lax",
+        secure=_secure_cookie(),
     )
     session_cookie = request.cookies.get("cb_visit")
     if not session_cookie and visitor_id:
-        resp.set_cookie("cb_visit", visitor_id, max_age=15778476, httponly=False, samesite="Lax")
+        resp.set_cookie("cb_visit", visitor_id, max_age=15778476, httponly=False, samesite="Lax", secure=_secure_cookie())
     return resp
 
 
