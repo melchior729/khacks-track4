@@ -129,8 +129,15 @@ def _apply_overlay(business: dict, overlay: dict) -> dict:
                 value = json.loads(value)
             except json.JSONDecodeError:
                 pass
+        if field.startswith("owner_content.") and not isinstance(out.get("owner_content"), dict):
+            # Most seed businesses have no owner's note yet; a newly verified
+            # owner still gets to write one.
+            out["owner_content"] = {"text": None, "edited": None, "edited_by": None}
         if _set_nested(out, field, value):
             applied[field] = row
+            if field == "owner_content.text":
+                out["owner_content"]["edited"] = (row.get("as_of") or row.get("updated_at") or "")[:10] or None
+                out["owner_content"]["edited_by"] = row.get("updated_by")
         else:
             runtime_only[field] = row
     out["_overlay_fields"] = applied

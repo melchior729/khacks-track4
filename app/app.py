@@ -1976,7 +1976,7 @@ def board_reply_submit(post_id: str):
         target_id=reply_id,
         business_id=None,
         submitted_by=g.user["id"],
-        note=f"Reply to {post_id}",
+        note=f"Reply on “{((town.get_post(post_id) or {}).get('title') or 'a board post')[:80]}”",
         payload={"post_id": post_id, "text-snippet": text[:120]},
     )
     flash("Reply sent. It'll appear once a moderator approves it.", "ok")

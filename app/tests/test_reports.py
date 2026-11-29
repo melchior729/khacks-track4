@@ -219,3 +219,24 @@ def test_reject_flash_is_spelled_right(runtime_db, admin_client):
     item = next(i for i in runtime_db.pending_queue_items() if i["kind"] == "comment")
     page = admin_client.post(f"/queue/{item['id']}/reject", follow_redirects=True).get_data(as_text=True)
     assert "Comment rejected." in page and "rejectd" not in page
+
+
+def test_new_owner_can_add_a_note_when_the_seed_had_none():
+    """65 seed businesses have no owner's note; a verified owner's first note
+    must still show, dated the day it was written."""
+    from app.db import _apply_overlay
+
+    row = {"value": "Fresh fudge every Saturday.", "as_of": "2026-11-29", "updated_by": "u_maya"}
+    out = _apply_overlay({"id": "x", "owner_content": None}, {"owner_content.text": row})
+    assert out["owner_content"]["text"] == "Fresh fudge every Saturday."
+    assert out["owner_content"]["edited"] == "2026-11-29"
+    assert "owner_content.text" in out["_overlay_fields"]
+
+
+def test_pending_reply_shows_its_words_in_the_queue(runtime_db, resident_client, admin_client):
+    post = next(p for p in runtime_db.seed_posts if p["status"] == "approved")
+    resident_client.post(f"/board/{post['id']}/reply", data={"text": "Words the admin needs to read"})
+    for path in ("/queue", "/admin"):
+        page = admin_client.get(path).get_data(as_text=True)
+        assert "Reply: “Words the admin needs to read”" in page, path
+        assert f"Reply on “{post['title'][:80]}”" in page.replace("&#39;", "'").replace("&amp;", "&"), path
