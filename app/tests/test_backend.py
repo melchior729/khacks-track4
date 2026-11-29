@@ -121,16 +121,22 @@ def test_admin_removes_posts_replies_comments_and_events(admin_client, anon_clie
     reply_id = runtime_db.replies_for(reply["id"])[0]["id"]
     comment = runtime_db.shoutouts_for("bannock-bakehouse")[0]
     event = runtime_db.events_on_or_after(date(2026, 1, 1))[0]["id"]
+    notice = runtime_db.all_notices_sorted()[0]["id"]
 
     admin_client.post(f"/board/{post}/remove")
     admin_client.post(f"/board/{reply['id']}/replies/{reply_id}/remove")
     admin_client.post("/business/bannock-bakehouse/comments/remove", data={"key": comment["text"]})
     admin_client.post(f"/events/{event}/remove")
+    admin_client.post(f"/notices/{notice}/remove")
 
     assert anon_client.get(f"/board/{post}").status_code == 404
     assert reply_id not in {r["id"] for r in runtime_db.replies_for(reply["id"])}
     assert comment["id"] not in {c["id"] for c in runtime_db.shoutouts_for("bannock-bakehouse")}
     assert anon_client.get(f"/events/{event}").status_code == 404
+    assert anon_client.get(f"/notices/{notice}").status_code == 404
+    assert notice not in {n["id"] for n in runtime_db.all_notices_sorted()}
+    ai_notices = PublicSlice(runtime_db).call_tool("list_town_notices", {"active_only": False})["notices"]
+    assert all(not n["url"].endswith(f"/notices/{notice}") for n in ai_notices)
 
 
 @pytest.mark.parametrize("who", ["demo_resident", "demo_owner"])
@@ -138,10 +144,13 @@ def test_removal_routes_refuse_non_admins(fresh_app, runtime_db, who):
     c = fresh_app.test_client()
     sign_in(c, who)
     post = runtime_db.approved_posts()[0]["id"]
-    for path in (f"/board/{post}/remove", "/events/evt_001/remove", "/business/bannock-bakehouse/remove",
-                 "/business/bannock-bakehouse/revoke", "/business/bannock-bakehouse/restore"):
+    notice = runtime_db.all_notices_sorted()[0]["id"]
+    for path in (f"/board/{post}/remove", "/events/evt_001/remove", f"/notices/{notice}/remove",
+                 "/business/bannock-bakehouse/remove", "/business/bannock-bakehouse/revoke",
+                 "/business/bannock-bakehouse/restore"):
         assert c.post(path).status_code == 403, path
     assert runtime_db.get_post(post)["status"] == "approved"
+    assert runtime_db.get_notice(notice)
     assert runtime_db.get_business("bannock-bakehouse")
 
 
@@ -265,7 +274,7 @@ def test_fergie_plus_request_approve_cancel(owner_client, admin_client, runtime_
     assert runtime_db.plus_state("bannock-bakehouse") == "active"
     assert "You're on Fergie Plus" in owner_client.get("/business/bannock-bakehouse").get_data(as_text=True)
     dash = owner_client.get("/dashboard/owner/bannock-bakehouse").get_data(as_text=True)
-    assert "Fergie Neighbourhoods" in dash and "Signed In or Not" in dash
+    assert "Fergie Neighbourhoods" in dash and "Sign-In Status" in dash
     admin = admin_client.get("/admin").get_data(as_text=True)
     assert "Bannock Bakehouse" in admin and "$15" in admin
 

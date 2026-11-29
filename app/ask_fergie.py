@@ -137,7 +137,8 @@ def _ask_model(public_slice: Any, question: str, history: list[dict[str, str]], 
     tools = [{"type": "function", "function": {"name": t["name"], "description": t["description"],
                                                "parameters": t["inputSchema"]}}
              for t in public_slice.TOOLS_SPEC]
-    messages: list[dict[str, Any]] = [{"role": "system", "content": SYSTEM_PROMPT}, *history,
+    prompt = getattr(public_slice, "system_prompt", None) or SYSTEM_PROMPT
+    messages: list[dict[str, Any]] = [{"role": "system", "content": prompt}, *history,
                                       {"role": "user", "content": question}]
     seen: list[dict[str, str]] = []
     deadline = time.monotonic() + TOTAL_SECONDS
@@ -192,6 +193,7 @@ def _ask_claude(public_slice: Any, question: str, history: list[dict[str, str]])
     tools = [{"name": t["name"], "description": t["description"], "input_schema": t["inputSchema"]}
              for t in public_slice.TOOLS_SPEC]
     messages: list[dict[str, Any]] = [*history, {"role": "user", "content": question}]
+    prompt = getattr(public_slice, "system_prompt", None) or SYSTEM_PROMPT
     seen: list[dict[str, str]] = []
     deadline = time.monotonic() + TOTAL_SECONDS
     for _ in range(MAX_TOOL_ROUNDS + 1):
@@ -199,7 +201,7 @@ def _ask_claude(public_slice: Any, question: str, history: list[dict[str, str]])
             raise TimeoutError("out of time")
         response = client.messages.create(
             model=os.environ.get("ANTHROPIC_MODEL") or CLAUDE_MODEL, max_tokens=4000,
-            system=SYSTEM_PROMPT, tools=tools, messages=messages,
+            system=prompt, tools=tools, messages=messages,
             output_config={"effort": "low"},
         )
         if response.stop_reason == "refusal":
@@ -239,10 +241,18 @@ def _collect_links(result: Any, seen: list[dict[str, str]]) -> None:
             _collect_links(item, seen)
     elif isinstance(result, dict):
         url = result.get("url")
-        label = result.get("name") or result.get("title") or " · ".join(
-            str(result[k]) for k in ("kind", "street") if result.get(k))
+        label = (
+            result.get("name")
+            or result.get("title")
+            or result.get("business_name")
+            or result.get("post_title")
+            or " · ".join(str(result[k]) for k in ("kind", "street") if result.get(k))
+        )
         if isinstance(url, str) and isinstance(label, str) and all(s["url"] != url for s in seen):
             seen.append({"title": label, "url": url})
+        for key, fallback_label in (("dashboard_url", "Traffic Dashboard"), ("manage_url", "Manage Fergie Plus")):
+            if isinstance(result.get(key), str) and all(s["url"] != result[key] for s in seen):
+                seen.append({"title": fallback_label, "url": result[key]})
         for key in ("website", "booking_url", "online_url"):
             if isinstance(result.get(key), str) and all(s["url"] != result[key] for s in seen):
                 seen.append({"title": result.get("name") or result.get("title") or key, "url": result[key], "external": True})
@@ -315,6 +325,8 @@ def render_answer(text: str, seen: list[dict[str, str]]) -> str:
 
 
 def _search_fallback(public_slice: Any, question: str, ai_down: bool = False) -> dict[str, Any]:
+    if hasattr(public_slice, "fallback_summary"):
+        return public_slice.fallback_summary(question, ai_down=ai_down)
     found: list[dict[str, str]] = []
     for tool, key, limit in (("list_town_notices", "notices", 2), ("search_businesses", "businesses", 3),
                              ("list_upcoming_events", "events", 3), ("search_community_board", "posts", 2)):

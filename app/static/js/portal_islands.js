@@ -213,10 +213,16 @@
   function pageViewBeacon() {
     if (window.location.pathname === "/health") return;
     var businessEl = document.querySelector("[data-business-id]");
+    var ref = null;
+    try {
+      var q = new URLSearchParams(window.location.search).get("ref");
+      if (q === "qr") ref = "qr";
+    } catch (e) { /* ignore */ }
     beacon("/api/activity", {
       event_type: "page_view",
       path: window.location.pathname,
       business_id: businessEl ? businessEl.getAttribute("data-business-id") : undefined,
+      referrer: ref || undefined,
     });
   }
 

@@ -444,7 +444,8 @@ class Town:
                     user_id TEXT,
                     business_id TEXT,
                     action TEXT,
-                    path TEXT
+                    path TEXT,
+                    referrer TEXT
                 )
             """,
             "search_log": """
@@ -489,6 +490,9 @@ class Town:
         }
         for ddl in schema.values():
             self._execute(ddl)
+        cols = {r[1] for r in self._execute("PRAGMA table_info(activity_log)").fetchall()}
+        if "referrer" not in cols:
+            self._execute("ALTER TABLE activity_log ADD COLUMN referrer TEXT")
         self._commit()
 
 
@@ -1085,11 +1089,12 @@ class Town:
         business_id: str | None = None,
         action: str | None = None,
         path: str | None = None,
+        referrer: str | None = None,
     ) -> None:
         self._execute(
-            "INSERT INTO activity_log (ts, event_type, visitor_id, user_id, business_id, action, path) "
-            "VALUES (?,?,?,?,?,?,?)",
-            (now_iso(), event_type, visitor_id, user_id, business_id, action, path),
+            "INSERT INTO activity_log (ts, event_type, visitor_id, user_id, business_id, action, path, referrer) "
+            "VALUES (?,?,?,?,?,?,?,?)",
+            (now_iso(), event_type, visitor_id, user_id, business_id, action, path, referrer),
         )
         self._commit()
 
@@ -1160,15 +1165,26 @@ class Town:
             return None
         return {**e, "moderation_status": status}
 
+    def notice_status(self, n: dict, decided: dict | None = None) -> str:
+        decided = self.statuses("notice") if decided is None else decided
+        return decided.get(n.get("id")) or "approved"
+
+    def set_notice_status(self, notice_id: str, status: str, reviewed_by: str | None = None) -> None:
+        self.set_status("notice", notice_id, status, reviewed_by)
+
     def all_notices_sorted(self) -> list[dict]:
-        return sorted(self.notices, key=lambda x: x.get("issued") or "", reverse=True)
+        decided = self.statuses("notice")
+        live = [n for n in self.notices if self.notice_status(n, decided) == "approved"]
+        return sorted(live, key=lambda x: x.get("issued") or "", reverse=True)
 
     def latest_notices(self, n: int = 3) -> list[dict]:
         return self.all_notices_sorted()[:n]
 
-    def get_notice(self, notice_id: str) -> "dict | None":
+    def get_notice(self, notice_id: str, include_hidden: bool = False) -> "dict | None":
         for n in self.notices:
             if n.get("id") == notice_id:
+                if self.notice_status(n) != "approved" and not include_hidden:
+                    return None
                 return n
         return None
 
@@ -1194,9 +1210,11 @@ class Town:
         q = (q or "").lower()
         if not q:
             return []
+        decided = self.statuses("notice")
         out = [
             n for n in self.notices
-            if q in ((n.get("text") or "") + " " + (n.get("street") or "")).lower()
+            if self.notice_status(n, decided) == "approved"
+            and q in ((n.get("text") or "") + " " + (n.get("street") or "")).lower()
         ]
         out.sort(key=lambda n: n.get("issued") or "", reverse=True)
         return out

@@ -16,12 +16,11 @@ from datetime import date
 PRICE_PER_MONTH = 15  # dollars
 
 BENEFITS = [
-    ("What Stands Out", "Plain-language findings, like which visitors contact you most and how many searches you win."),
     ("How They Found You", "Search engines, AI assistants, social media or QR codes, and which of them become leads."),
     ("Where Visitors Are From", "In Fergie, nearby towns or farther away, and which Fergie neighbourhoods."),
     ("Popular Times", "The days and times people look you up, so you know when to post a deal."),
     ("What They Searched", "The Fergie searches that led to your page, and your share of each."),
-    ("Signed In or Not", "How many visits came from signed-in residents, and from phones or computers."),
+    ("Sign-In Status", "How many visits came from signed-in residents, and from phones or computers."),
 ]
 
 

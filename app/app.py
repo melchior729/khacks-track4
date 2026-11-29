@@ -33,9 +33,17 @@ from app.analytics import business_insights, pick_range, tracked_since, RANGES a
 from app.ask_fergie import ask_fergie, load_dotenv_if_present
 from app.db import Town, now_iso, today_iso, today_local, parse_seed_ts
 from app.mcp_server import handle_mcp_request
+from app.owner_slice import OwnerSlice
 from app.public_slice import PublicSlice
+from app.qr import qr_svg
 import app.search as search_mod
-from app.structured_data import business_jsonld, event_jsonld, to_jsonld_script, website_jsonld
+from app.structured_data import (
+    board_post_jsonld,
+    business_jsonld,
+    event_jsonld,
+    to_jsonld_script,
+    website_jsonld,
+)
 
 load_dotenv_if_present()  # local .env (git-ignored); real env vars win
 
@@ -428,19 +436,76 @@ def home():
 
 @app.get("/explore")
 def explore():
+    from app.db import open_now
+
     q = (request.args.get("q") or "").strip()
-    approved = town.approved_posts()
-    highlights = approved[:3]
-    latest = town.latest_notices(3)
+    open_count = sum(
+        1 for bid in town.businesses
+        if open_now(town.get_business(bid)).get("open") is True
+    )
+
+    upcoming = _events_webcontext(town.upcoming_events(7))
+    if len(upcoming) < 4:
+        upcoming = _events_webcontext(town.upcoming_events(30))
+    upcoming = upcoming[:4]
+
+    kinds_map = dict(NOTICE_KINDS)
+    raw_notices = sorted(
+        town.all_notices_sorted(),
+        key=lambda n: (1 if n.get("resolved") else 0),
+    )[:4]
+    notices = [_format_notice(n, kinds_map) for n in raw_notices]
+
+    board_kinds_map = {k: titlecase(label) for k, label in BOARD_KINDS}
+    board = [
+        {
+            **p,
+            "author_name": _author_name(p),
+            "kind_label": board_kinds_map.get(p.get("kind"), titlecase(str(p.get("kind") or ""))),
+            "reply_count": len(town.replies_for(p["id"])),
+        }
+        for p in town.approved_posts()[:3]
+    ]
+
+    news = []
+    for story in sorted(
+        town.news_stories,
+        key=lambda s: s.get("published") or "",
+        reverse=True,
+    )[:4]:
+        outlet = town.news_outlets.get(story.get("outlet_id") or "") or {}
+        news.append({
+            **story,
+            "outlet_name": outlet.get("name") or "Local News",
+            "published_nice": nicedate(story.get("published")),
+        })
+
+    groups = []
+    for grp in sorted(
+        town.groups,
+        key=lambda g: (0 if g.get("verification") == "verified" else 1, g.get("name") or ""),
+    )[:5]:
+        meets = grp.get("meets") or {}
+        groups.append({
+            "name": grp.get("name"),
+            "description": grp.get("description"),
+            "schedule": meets.get("schedule"),
+            "url": grp.get("website") or grp.get("external_url"),
+            "verified": grp.get("verification") == "verified",
+        })
+
     return render_template(
         "explore.html",
         q=q,
         categories=town.categories,
-        notices=latest,
-        events=_events_webcontext(town.upcoming_events(7))[:6],
-        board=highlights,
+        business_count=len(town.businesses),
+        open_count=open_count,
+        notices=notices,
+        events=upcoming,
+        board=board,
+        news=news,
+        groups=groups,
         town_name=town.town.get("name", "Fergie"),
-        town_tagline=town.town.get("summary"),
     )
 
 
@@ -1518,16 +1583,24 @@ def board_post_page(post_id: str):
         g.user and post.get("author_user_id") == g.user["id"] and post.get("status") == "pending"
     )
     kinds_map = {k: titlecase(label) for k, label in BOARD_KINDS}
+    author_name = _author_name(post)
+    post_ctx = {
+        **post,
+        "author_name": author_name,
+        "kind_label": kinds_map.get(post.get("kind"), titlecase(str(post.get("kind") or "").replace("_", " "))),
+    }
+    post_jsonld = (
+        to_jsonld_script(board_post_jsonld(post_ctx, request.base_url, author_name=author_name))
+        if post.get("status") == "approved"
+        else None
+    )
     return render_template(
         "board_post.html",
-        post={
-            **post,
-            "author_name": _author_name(post),
-            "kind_label": kinds_map.get(post.get("kind"), titlecase(str(post.get("kind") or "").replace("_", " "))),
-        },
+        post=post_ctx,
         reply_tree=roots,
         reply_children=children,
         reply_author={rid: _author_name(r) for rid, r in reply_by_id.items()},
+        jsonld=post_jsonld,
         mine_pending=mine_pending,
     )
 
@@ -2064,6 +2137,16 @@ def event_remove(event_id: str):
     return redirect(url_for("events_page"))
 
 
+@app.post("/notices/<notice_id>/remove")
+@require_role("admin")
+def notice_remove(notice_id: str):
+    if not town.get_notice(notice_id, include_hidden=True):
+        abort(404)
+    town.set_notice_status(notice_id, "removed", g.user["id"])
+    flash("Notice removed.", "ok")
+    return redirect(url_for("notices_page"))
+
+
 @app.post("/business/<business_id>/revoke")
 @require_role("admin")
 def business_revoke_owner(business_id: str):
@@ -2109,13 +2192,18 @@ def owner_dashboard(business_id: str):
     start, end, key = pick_range(request.args)
     tab = request.args.get("tab") if request.args.get("tab") in OWNER_TABS else "overview"
     range_args = {"from": start.isoformat(), "to": end.isoformat()} if key == "custom" else {"range": key}
+    is_plus = state == "active" or has_role("admin")
+    verified_owner = _is_verified_owner(business_id)
+    owner_ask_suggestions = OWNER_ASK_SUGGESTIONS_PLUS if state == "active" else OWNER_ASK_SUGGESTIONS_FREE
     return render_template("dashboard_owner.html", business_id=business_id,
                            business_name=business["name"],
                            i=business_insights(town, business_id, start=start, end=end),
                            range_key=key, range_args=range_args, ranges=TRAFFIC_RANGES,
                            tab=tab, tabs=OWNER_TABS, tracked_since=tracked_since(), today=today_local(),
-                           plus=state == "active" or has_role("admin"), plus_state=state,
-                           plus_price=fergie_plus.PRICE_PER_MONTH, plus_benefits=fergie_plus.BENEFITS)
+                           plus=is_plus, plus_state=state,
+                           plus_price=fergie_plus.PRICE_PER_MONTH, plus_benefits=fergie_plus.BENEFITS,
+                           is_verified_owner=verified_owner,
+                           owner_ask_suggestions=owner_ask_suggestions)
 
 
 OWNER_TABS = {"overview": "Overview", "visitors": "Visitors", "timing": "Timing", "searches": "Searches"}
@@ -2214,6 +2302,7 @@ def sitemap_xml():
         f"{root}/explore",
         f"{root}/ask",
         f"{root}/ai",
+        f"{root}/bulletin",
     ]
     for bid in sorted(town.businesses):
         urls.append(f"{root}/business/{bid}")
@@ -2251,6 +2340,7 @@ def llms_txt():
         f"- [MCP Server]({root}/mcp): Model Context Protocol over HTTP (POST, stateless JSON-RPC). Read-only tools for businesses, live hours, events, notices and approved board posts",
         f"- [Connect Your AI]({root}/ai): How residents add Fergie to ChatGPT, Claude, Perplexity or another assistant",
         f"- [Ask Fergie]({root}/ask): Anonymous chat that answers from the same read-only data",
+        f"- [Weekly Print Bulletin]({root}/bulletin): One-page printable corkboard sheet of active notices, upcoming events, and board posts",
         f"- [Sitemap (XML)]({root}/sitemap.xml)",
         f"- [Data Manifest (JSON)]({root}/data/manifest)",
         "",
@@ -2260,8 +2350,164 @@ def llms_txt():
         lines.append(f"- [{c['name']}]({root}/business?cat={c['id']})")
     lines.append("")
     lines.append("## Structured Data")
-    lines.append("Every business page embeds Schema.org JSON-LD (`LocalBusiness` subtypes with `OpeningHoursSpecification`, `PostalAddress`, `GeoCoordinates`, and `Offer` deals). Every event page embeds Schema.org `Event` JSON-LD.")
+    lines.append("Every business page embeds Schema.org JSON-LD (`LocalBusiness` subtypes with `OpeningHoursSpecification` incl. seasonal bounds & holiday exceptions, `PostalAddress`, `GeoCoordinates`, `paymentAccepted`, and `Offer` deals). Event pages embed Schema.org `Event` JSON-LD and approved board posts embed `SocialMediaPosting` JSON-LD.")
     return Response("\n".join(lines) + "\n", mimetype="text/plain; charset=utf-8")
+
+
+# ---------------------------------------------------------------------------
+# The Corkboard: printable flyers, shop-window QR signs, event posters,
+# and the weekly offline town bulletin (zero external QR services).
+# ---------------------------------------------------------------------------
+
+
+def _public_root() -> str:
+    """Canonical public origin: FERGIE_PUBLIC_URL env var if set, else the
+    live request origin respecting X-Forwarded-Proto/Host behind proxies."""
+    env_url = (os.environ.get("FERGIE_PUBLIC_URL") or "").strip().rstrip("/")
+    if env_url:
+        return env_url
+    proto = (request.headers.get("X-Forwarded-Proto") or request.scheme or "http").split(",")[0].strip()
+    host = (request.headers.get("X-Forwarded-Host") or request.host or "").split(",")[0].strip()
+    if host:
+        return f"{proto}://{host}"
+    return request.url_root.rstrip("/")
+
+
+def _qr_target(path: str) -> tuple[str, str, str]:
+    """Build (full_qr_url_with_ref, clean_display_url, short_display_url)."""
+    root = _public_root()
+    clean_path = "/" + path.lstrip("/")
+    sep = "&" if "?" in clean_path else "?"
+    full_url = f"{root}{clean_path}{sep}ref=qr"
+    display = f"{root}{clean_path}".replace("https://", "").replace("http://", "")
+    host_only = root.replace("https://", "").replace("http://", "")
+    short = f"{host_only}{clean_path}"
+    return full_url, display, short
+
+
+@app.get("/qr.svg")
+def qr_svg_endpoint():
+    """Return a vector SVG QR code for a local relative path on this portal."""
+    raw = (request.args.get("path") or "").strip()
+    if not raw.startswith("/") or raw.startswith("//") or "://" in raw or len(raw) > 160:
+        return Response("path must be a relative portal path", status=400, mimetype="text/plain")
+    full_url, _, _ = _qr_target(raw)
+    try:
+        svg = qr_svg(full_url, label=f"QR code for {raw}")
+    except ValueError as exc:
+        return Response(str(exc), status=400, mimetype="text/plain")
+    return Response(svg, mimetype="image/svg+xml; charset=utf-8")
+
+
+@app.get("/business/<business_id>/poster")
+def business_poster(business_id: str):
+    b = town.get_business(business_id)
+    if not b:
+        abort(404)
+    ctx = _business_context(b)
+    full_url, display_url, _ = _qr_target(f"/business/{business_id}")
+    return render_template(
+        "print_business.html",
+        b=ctx,
+        qr_svg=qr_svg(full_url, label=f"QR code for {ctx['name']}"),
+        qr_display_url=display_url,
+        printed_date=nicedate(today_local().isoformat()),
+        back_url=url_for("business_detail", business_id=business_id),
+        back_label=f"Back to {titlecase(ctx['name'])}",
+    )
+
+
+@app.get("/board/<post_id>/flyer")
+def board_post_flyer(post_id: str):
+    post = town.get_post(post_id)
+    if not post or post.get("status") != "approved":
+        abort(404)
+    kinds_map = {k: titlecase(label) for k, label in BOARD_KINDS}
+    post_ctx = {
+        **post,
+        "author_name": _author_name(post),
+        "kind_label": kinds_map.get(post.get("kind"), titlecase(str(post.get("kind") or "").replace("_", " "))),
+    }
+    full_url, display_url, short_url = _qr_target(f"/board/{post_id}")
+    return render_template(
+        "print_board.html",
+        post=post_ctx,
+        qr_svg=qr_svg(full_url, label=f"QR code for {post_ctx['title']}"),
+        qr_display_url=display_url,
+        short_url=short_url,
+        printed_date=nicedate(today_local().isoformat()),
+        back_url=url_for("board_post_page", post_id=post_id),
+        back_label="Back to Post",
+    )
+
+
+@app.get("/events/<event_id>/poster")
+def event_poster(event_id: str):
+    e = town.get_event(event_id, include_hidden=False)
+    if not e:
+        abort(404)
+    ctx = _events_webcontext([e])[0]
+    full_url, display_url, _ = _qr_target(f"/events/{event_id}")
+    return render_template(
+        "print_event.html",
+        e=ctx,
+        qr_svg=qr_svg(full_url, label=f"QR code for {ctx['title']}"),
+        qr_display_url=display_url,
+        printed_date=nicedate(today_local().isoformat()),
+        back_url=url_for("event_detail", event_id=event_id),
+        back_label="Back to Event",
+    )
+
+
+@app.get("/bulletin")
+def weekly_bulletin():
+    from datetime import timedelta
+
+    today = today_local()
+    week_end = today + timedelta(days=6)
+    upcoming = _events_webcontext(town.upcoming_events(7))
+    if len(upcoming) < 5:
+        upcoming = _events_webcontext(town.upcoming_events(30))
+    upcoming = upcoming[:5]
+
+    kinds_map = dict(NOTICE_KINDS)
+    active_notices = [
+        _format_notice(n, kinds_map)
+        for n in town.all_notices_sorted()
+        if not n.get("resolved")
+    ][:3]
+
+    board_kinds_map = {k: titlecase(label) for k, label in BOARD_KINDS}
+    board = [
+        {
+            **p,
+            "kind_label": board_kinds_map.get(p.get("kind"), titlecase(str(p.get("kind") or ""))),
+        }
+        for p in town.approved_posts()[:4]
+    ]
+
+    news = []
+    for story in sorted(town.news_stories, key=lambda s: s.get("published") or "", reverse=True)[:3]:
+        outlet = town.news_outlets.get(story.get("outlet_id") or "") or {}
+        news.append({
+            **story,
+            "outlet_name": outlet.get("name") or "Local News",
+            "published_nice": nicedate(story.get("published")),
+        })
+
+    full_url, display_url, _ = _qr_target("/")
+    return render_template(
+        "print_bulletin.html",
+        week_label=f"Week of {daterange(today, week_end)}",
+        active_notices=active_notices,
+        events=upcoming,
+        board=board,
+        news=news,
+        qr_svg=qr_svg(full_url, label="QR code for Fergie town portal"),
+        site_display_url=display_url.rstrip("/"),
+        back_url=url_for("explore"),
+        back_label="Back to Explore Fergie",
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -2293,7 +2539,7 @@ def mcp_no_stream():
 def ai_guide():
     return render_template(
         "ai.html",
-        mcp_url=request.url_root.rstrip("/") + "/mcp",
+        mcp_url=_public_root() + "/mcp",
         manifest=PublicSlice(town).slice_manifest(),
     )
 
@@ -2305,10 +2551,54 @@ ASK_SUGGESTIONS = [
     "Where can I get butter tarts?",
 ]
 
+OWNER_ASK_SUGGESTIONS_PLUS = [
+    "How is my traffic doing over the last 90 days?",
+    "When are people looking up my business most?",
+    "What searches are bringing visitors to my page?",
+    "Has anyone mentioned my business on the community board?",
+]
+
+OWNER_ASK_SUGGESTIONS_FREE = [
+    "How many views and leads did my page get recently?",
+    "How are people contacting my business most?",
+    "Has anyone mentioned my business on the community board?",
+    "Are neighbours looking for anything in my category?",
+]
+
+
+def _verified_owner_businesses() -> list[dict]:
+    if not g.user:
+        return []
+    out = []
+    for bid in town.owned_business_ids(g.user["id"]):
+        b = town.businesses.get(bid)
+        if b:
+            plus_active = town.plus_state(bid) == "active"
+            out.append({
+                "id": bid,
+                "name": b.get("name") or bid,
+                "plus": plus_active,
+                "suggestions": OWNER_ASK_SUGGESTIONS_PLUS if plus_active else OWNER_ASK_SUGGESTIONS_FREE,
+            })
+    return out
+
 
 @app.get("/ask")
 def ask_page():
-    return render_template("ask.html", suggestions=ASK_SUGGESTIONS)
+    owned = _verified_owner_businesses()
+    req_mode = (request.args.get("mode") or "").strip().lower()
+    req_biz = (request.args.get("business") or "").strip()
+    active_biz = None
+    if owned:
+        active_biz = next((b for b in owned if b["id"] == req_biz), owned[0])
+    owner_mode = bool(owned) and req_mode == "owner"
+    return render_template(
+        "ask.html",
+        suggestions=ASK_SUGGESTIONS,
+        owner_ai_businesses=owned,
+        active_owner_biz=active_biz,
+        owner_mode=owner_mode,
+    )
 
 
 # Ask Fergie is public, so cap it: per visitor and across the whole site.
@@ -2338,8 +2628,22 @@ def api_ask():
     data = request.get_json(silent=True) or {}
     if not _ask_allowed(request.remote_addr or "?"):
         return jsonify({"ok": False, "error": "That's a lot of questions at once. Try again in a minute."}), 429
+
+    req_mode = (data.get("mode") or "public").strip().lower()
+    if req_mode == "owner":
+        owned = _verified_owner_businesses()
+        if not owned:
+            return jsonify({"ok": False, "error": "Business owner mode is only available to verified business owners."}), 403
+        req_bid = (data.get("business_id") or "").strip()
+        target = next((b for b in owned if b["id"] == req_bid), None) if req_bid else owned[0]
+        if not target:
+            return jsonify({"ok": False, "error": "You're not the verified owner of that business."}), 403
+        slice_obj = OwnerSlice(town, target["id"], plus=target["plus"])
+    else:
+        slice_obj = PublicSlice(town)
+
     try:
-        result = ask_fergie(PublicSlice(town), data.get("question"), data.get("history"))
+        result = ask_fergie(slice_obj, data.get("question"), data.get("history"))
     except ValueError as exc:
         return jsonify({"ok": False, "error": str(exc)}), 400
     return jsonify({"ok": True, "data": result})
@@ -2385,6 +2689,8 @@ def api_activity():
     if visitor_id is not None and not isinstance(visitor_id, str):
         return jsonify({"ok": False, "error": "visitor_id must be a string"}), 400
     if _consent_ok():
+        raw_ref = body.get("referrer")
+        ref = raw_ref if raw_ref in ("qr", "direct", "search_engine", "social", "ai_assistant") else None
         town.log_activity(
             event_type,
             visitor_id=visitor_id,
@@ -2392,6 +2698,7 @@ def api_activity():
             business_id=body.get("business_id") if isinstance(body.get("business_id"), str) else None,
             action=body.get("action") if isinstance(body.get("action"), str) else None,
             path=body.get("path") if isinstance(body.get("path"), str) else None,
+            referrer=ref,
         )
         return jsonify({"ok": True, "data": {"logged": True}})
     return jsonify({"ok": True, "data": {"logged": False}})

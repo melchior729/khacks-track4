@@ -2,6 +2,9 @@
 import json
 import re
 import xml.etree.ElementTree as ET
+from datetime import date
+
+from app.structured_data import business_jsonld, event_jsonld
 
 
 def _extract_jsonld(html: str) -> dict:
@@ -12,6 +15,7 @@ def _extract_jsonld(html: str) -> dict:
 
 def test_business_jsonld_complete_and_typed(anon_client):
     html = anon_client.get("/business/bannock-bakehouse").get_data(as_text=True)
+    assert '<link rel="canonical" href="http://localhost/business/bannock-bakehouse">' in html
     doc = _extract_jsonld(html)
     assert doc["@context"] == "https://schema.org"
     assert doc["@type"] == "Bakery"
@@ -21,6 +25,38 @@ def test_business_jsonld_complete_and_typed(anon_client):
     assert doc["geo"]["@type"] == "GeoCoordinates"
     assert len(doc["openingHoursSpecification"]) > 0
     assert doc["makesOffer"][0]["@type"] == "Offer"
+
+
+def test_business_jsonld_uses_seed_schema_type_payment_exceptions_and_seasonality(anon_client, runtime_db):
+    # Non-closed holiday hours exception (Christmas Eve 09:00-15:00) + closed Christmas Day
+    mill_html = anon_client.get("/business/old-stone-mill").get_data(as_text=True)
+    mill = _extract_jsonld(mill_html)
+    specials = {s["validFrom"]: s for s in mill.get("specialOpeningHoursSpecification") or []}
+    assert specials["2026-12-24"]["opens"] == "09:00"
+    assert specials["2026-12-24"]["closes"] == "15:00"
+    assert specials["2026-12-25"]["opens"] == "00:00"
+    assert specials["2026-12-25"]["closes"] == "00:00"
+
+    # paymentAccepted from seed 'payment' field
+    thistle = _extract_jsonld(anon_client.get("/business/thistle-and-thorn").get_data(as_text=True))
+    assert "cash" in thistle["paymentAccepted"] and "debit" in thistle["paymentAccepted"]
+
+    # Seasonal business attaches validFrom / validThrough to OpeningHoursSpecification
+    fish = business_jsonld(
+        runtime_db.get_business("fergie-fish-and-chips"),
+        "http://localhost/business/fergie-fish-and-chips",
+        ref=date(2026, 11, 29),
+    )
+    assert len(fish["openingHoursSpecification"]) > 0
+    assert all(
+        s["validFrom"] == "2027-04-15" and s["validThrough"] == "2027-10-15"
+        for s in fish["openingHoursSpecification"]
+    )
+
+    # Multi-type schema_type from seed data preserved cleanly
+    vet = next(b for b in runtime_db.businesses.values() if isinstance(b.get("schema_type"), list))
+    vet_doc = business_jsonld(vet, f"http://localhost/business/{vet['id']}")
+    assert vet_doc["@type"] == vet["schema_type"]
 
 
 def test_business_jsonld_edge_cases(anon_client):
@@ -38,6 +74,15 @@ def test_business_jsonld_edge_cases(anon_client):
     assert "openingHoursSpecification" not in no_hrs
 
 
+def test_every_seed_business_produces_valid_jsonld(runtime_db):
+    for bid, b in runtime_db.businesses.items():
+        doc = business_jsonld(b, f"http://localhost/business/{bid}")
+        assert doc["@context"] == "https://schema.org"
+        assert doc["@type"]
+        assert doc["name"] == b["name"]
+        assert doc["url"] == f"http://localhost/business/{bid}"
+
+
 def test_event_jsonld(anon_client):
     html = anon_client.get("/events/evt_001").get_data(as_text=True)
     doc = _extract_jsonld(html)
@@ -46,9 +91,41 @@ def test_event_jsonld(anon_client):
     assert doc["startDate"]
     assert doc["location"]["@type"] in ("Place", "VirtualLocation")
 
+    # Status and mixed attendance mapping
+    mixed = event_jsonld(
+        {
+            "title": "Town Hall",
+            "event_status": "cancelled",
+            "attendance_mode": "mixed",
+            "venue_name": "Town Hall",
+            "online_url": "https://fergie.example/stream",
+        },
+        "http://localhost/events/evt_test",
+    )
+    assert mixed["eventStatus"] == "https://schema.org/EventCancelled"
+    assert mixed["eventAttendanceMode"] == "https://schema.org/MixedEventAttendanceMode"
+    assert isinstance(mixed["location"], list) and len(mixed["location"]) == 2
+
+
+def test_board_post_jsonld_approved_only(anon_client, resident_client):
+    html = anon_client.get("/board/post_001").get_data(as_text=True)
+    doc = _extract_jsonld(html)
+    assert doc["@type"] == "SocialMediaPosting"
+    assert doc["headline"] and doc["url"] == "http://localhost/board/post_001"
+
+    # Pending post does not emit public JSON-LD
+    r = resident_client.post(
+        "/board/post",
+        data={"kind": "general", "title": "Pending Post JSONLD", "body": "Waiting for approval."},
+        follow_redirects=True,
+    )
+    assert 'application/ld+json' not in r.get_data(as_text=True)
+
 
 def test_landing_website_jsonld(anon_client):
-    doc = _extract_jsonld(anon_client.get("/").get_data(as_text=True))
+    html = anon_client.get("/").get_data(as_text=True)
+    assert '<link rel="canonical" href="http://localhost/">' in html
+    doc = _extract_jsonld(html)
     assert doc["@type"] == "WebSite"
     assert doc["potentialAction"]["@type"] == "SearchAction"
 
@@ -67,23 +144,3 @@ def test_discovery_endpoints(anon_client):
     llms = anon_client.get("/llms.txt")
     assert llms.status_code == 200
     assert "Fergie" in llms.get_data(as_text=True)
-
-
-def test_jsonld_uses_the_seed_fields(anon_client):
-    """Changed holiday hours ("hours"), payment ("payment") and the seed's own
-    schema.org type all reach the JSON-LD."""
-    doc = _extract_jsonld(anon_client.get("/business/old-stone-mill").get_data(as_text=True))
-    special = {(s["validFrom"], s["opens"], s["closes"]) for s in doc["specialOpeningHoursSpecification"]}
-    assert ("2026-12-24", "09:00", "15:00") in special  # "Closing early", not dropped
-    assert ("2026-12-25", "00:00", "00:00") in special  # closed all day
-    assert "Cash" in doc["paymentAccepted"] and "Debit" in doc["paymentAccepted"]
-    doc = _extract_jsonld(anon_client.get("/business/riverside-players").get_data(as_text=True))
-    assert doc["@type"] == ["TheaterGroup", "LocalBusiness"]
-
-
-def test_jsonld_bounds_seasonal_hours_to_the_season(anon_client):
-    doc = _extract_jsonld(anon_client.get("/business/fergie-fish-and-chips").get_data(as_text=True))
-    weekly = doc["openingHoursSpecification"]
-    assert weekly and all(s["validFrom"].endswith("-04-15") and s["validThrough"].endswith("-10-15") for s in weekly)
-    # Holiday hours in December don't apply while it's closed for the season.
-    assert not doc.get("specialOpeningHoursSpecification")

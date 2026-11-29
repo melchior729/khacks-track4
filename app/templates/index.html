@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Welcome to {{ town_name }}, Ontario</title>
+<link rel="canonical" href="{{ request.base_url }}">
 <meta name="description" content="{{ town_name }}, Ontario: find a local business, see what's on, and catch up on town news.">
 {% if jsonld %}<script type="application/ld+json">{{ jsonld|safe }}</script>{% endif %}
 <link rel="preconnect" href="https://fonts.googleapis.com">

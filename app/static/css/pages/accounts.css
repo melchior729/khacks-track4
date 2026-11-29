@@ -119,7 +119,7 @@
 @media (max-width: 480px) { .acct-card { padding: 1.25rem 1rem; } }
 
 /* admin: Fergie Plus billing */
-.admin-billing { width: 100%; max-width: none; margin-top: 8px; }
+.admin-billing { width: 100%; max-width: none; margin-top: 12px; }
 .admin-billing th, .admin-billing td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); }
 .admin-billing .num { text-align: right; font-variant-numeric: tabular-nums; }
 .admin-billing tfoot th, .admin-billing tfoot td { border-bottom: 0; }

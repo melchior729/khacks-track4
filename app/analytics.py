@@ -58,7 +58,7 @@ REGION_PHRASES = {"fergie": "in Fergie", "nearby": "from nearby towns", "elsewhe
 WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 # Parts of the day for Popular Times: (label, first hour, last hour).
-PARTS = [("Morning", 6, 10), ("Midday", 11, 13), ("Afternoon", 14, 16), ("Evening", 17, 20), ("Night", 21, 29)]
+PARTS = [("6–11 am", 6, 10), ("11 am–2 pm", 11, 13), ("2–5 pm", 14, 16), ("5–9 pm", 17, 20), ("9 pm–6 am", 21, 29)]
 HEAT_LEVELS = 4
 
 
@@ -151,7 +151,7 @@ def pick_range(args, today: date | None = None) -> tuple[date, date, str]:
 def _live_rows(town, business_id: str) -> list[dict]:
     with town._lock:
         rows = town._dbh.execute(
-            "SELECT ts, event_type, action, user_id, visitor_id FROM activity_log WHERE business_id = ?",
+            "SELECT ts, event_type, action, user_id, visitor_id, referrer FROM activity_log WHERE business_id = ?",
             (business_id,),
         ).fetchall()
     out = []
@@ -161,7 +161,7 @@ def _live_rows(town, business_id: str) -> list[dict]:
             who = r["visitor_id"] or r["user_id"]
             out.append({"day": day, "hour": _hour(r["ts"]), "event": r["event_type"], "action": r["action"],
                         "sid": f"live:{who}:{day}" if who else None,
-                        "referrer": None, "device": None, "region": None, "user_id": r["user_id"]})
+                        "referrer": r["referrer"] or None, "device": None, "region": None, "user_id": r["user_id"]})
     return out
 
 

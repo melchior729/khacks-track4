@@ -21,9 +21,12 @@
     {% if n.resolved_nice %}<p class="wo-fact"><span class="wo-fact__label">Resolved</span><span>{{ n.resolved_nice }}</span></p>{% endif %}
   </div>
 
-  <p class="wo-actions">
+  <div class="wo-actions">
     {% if n.street_label %}<a class="btn btn--secondary" href="{{ url_for('business_directory', q=n.street_label) }}">Businesses on {{ n.street_label }}</a>{% endif %}
     <button type="button" class="btn btn--secondary copy-link" data-copy="/notices/{{ n.id }}">Copy Link</button>
-  </p>
+    {% if g.user and 'admin' in g.user.roles %}
+    <form method="post" action="/notices/{{ n.id }}/remove" class="admin-remove-form"><button type="submit" class="btn btn--danger btn--small" data-confirm="Do you want to remove this notice? It disappears from Town Notices for everyone.">Remove Notice</button></form>
+    {% endif %}
+  </div>
 </article>
 {% endblock %}

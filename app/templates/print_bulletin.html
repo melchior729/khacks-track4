@@ -1,0 +1,87 @@
+{% extends "_print_sheet.html" %}
+{% block title %}Weekly Town Bulletin · Fergie{% endblock %}
+{% block sheet %}
+<header class="ps-bull-banner">
+  <h1>This Week in Fergie</h1>
+  <p class="ps-bull-sub">Official notices, upcoming events, and the community board. Printed for neighbours offline.</p>
+</header>
+
+<div class="ps-bull-dateline">
+  <span>{{ week_label }}</span>
+  <span class="ps-bull-dateline__right">Fergie, Ontario · Weekly Corkboard Sheet</span>
+</div>
+
+{% if active_notices %}
+<section class="ps-bull-alert" aria-label="Active town notices">
+  <h2 class="ps-bull-alert__h">Active Town Notices</h2>
+  <ul>
+    {% for n in active_notices %}
+    <li><strong>{{ n.title }} ({{ n.kind_label }}):</strong> {{ n.text }}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<div class="ps-bull-cols">
+  <section>
+    <h2 class="ps-block__h">Upcoming Events</h2>
+    {% if events %}
+    <ul class="ps-bull-list">
+      {% for e in events %}
+      <li>
+        <p class="ps-bull-item__title">{{ e.title }}{% if e.is_free %} · Free{% endif %}</p>
+        <p class="ps-bull-item__meta">
+          {{ e.starts_dt.strftime('%a %b %d, %I:%M %p') }}
+          {%- if e.venue_name %} · {{ e.venue_name }}{% elif e.location_text %} · {{ e.location_text }}{% endif %}
+        </p>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="ps-note">Nothing scheduled this week.</p>
+    {% endif %}
+  </section>
+
+  <div>
+    <section class="ps-block">
+      <h2 class="ps-block__h">Community Board</h2>
+      {% if board %}
+      <ul class="ps-bull-list">
+        {% for p in board %}
+        <li>
+          <p class="ps-bull-item__title">{{ p.title }}</p>
+          <p class="ps-bull-item__meta">
+            {{ p.kind_label }}{% if p.neighbourhood %} · {{ p.neighbourhood|neighbourhood }}{% endif %}
+            {% if p.body %}. {{ p.body|truncate(82) }}{% endif %}
+          </p>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="ps-note">The board is quiet this week.</p>
+      {% endif %}
+    </section>
+
+    {% if news %}
+    <section class="ps-block">
+      <h2 class="ps-block__h">Local Headlines</h2>
+      <ul class="ps-bull-list">
+        {% for s in news %}
+        <li>
+          <p class="ps-bull-item__title">{{ s.headline }}</p>
+          <p class="ps-bull-item__meta">{{ s.outlet_name }} · {{ s.published_nice }}</p>
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+  </div>
+</div>
+
+<footer class="ps-bull-foot">
+  <div class="ps-bull-foot__svg">{{ qr_svg|safe }}</div>
+  <p class="ps-bull-foot__text">
+    <strong>Need live shop hours or more listings?</strong> Scan this code or visit <strong>{{ site_display_url }}</strong>. No account needed. Pin a fresh copy each week from any library, café or shop in Fergie.
+  </p>
+</footer>
+{% endblock %}

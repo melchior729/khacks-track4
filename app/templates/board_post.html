@@ -8,6 +8,7 @@
 <meta property="og:url" content="{{ request.url }}">
 <meta name="twitter:title" content="{{ post.title }}">
 <meta name="twitter:description" content="{{ post.body|truncate(160) }}">
+{% if jsonld %}<script type="application/ld+json">{{ jsonld|safe }}</script>{% endif %}
 {% endblock %}
 {% block content %}
 <article class="board-post" data-post-id="{{ post.id }}">
@@ -16,11 +17,24 @@
     {% if post.neighbourhood %}· {{ post.neighbourhood|neighbourhood }}{% endif %}
     · <time datetime="{{ post.created }}">{{ post.created|nicedatetime }}</time></p>
   <h1>{{ post.title }}</h1>
-  <p class="muted board-meta">Posted by <strong>{{ post.author_name }}</strong>{% if g.user and 'admin' in g.user.roles %} · <form method="post" action="/board/{{ post.id }}/remove" class="admin-remove-form"><button type="submit" class="admin-remove" data-confirm="Do you want to remove this post? It disappears from the board for everyone.">Remove Post</button></form>{% endif %}</p>
+  <div class="muted board-meta">Posted by <strong>{{ post.author_name }}</strong>{% if g.user and 'admin' in g.user.roles %} · <form method="post" action="/board/{{ post.id }}/remove" class="admin-remove-form"><button type="submit" class="admin-remove" data-confirm="Do you want to remove this post? It disappears from the board for everyone.">Remove Post</button></form>{% endif %}</div>
   <p class="board-body">{{ post.body }}</p>
   {% for link in post.links or [] %}
     <p><a href="{{ link }}" target="_blank" rel="noopener">{{ link }}</a></p>
   {% endfor %}
+
+  {% if post.status == 'approved' %}
+  <div class="board-card__actions board-post__actions">
+    <button type="button" class="board-act copy-link" data-copy="/board/{{ post.id }}">
+      <svg class="board-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8 15.8 6.2M8.2 13.2l7.6 4.6"/></svg>
+      Copy Link
+    </button>
+    <a class="board-act" href="/board/{{ post.id }}/flyer">
+      <svg class="board-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="7"/></svg>
+      Print Flyer
+    </a>
+  </div>
+  {% endif %}
 
   {% if mine_pending %}
   <p class="flash flash--ok">Your post is awaiting review. Only you and the admins can see it until it's approved.</p>
@@ -49,7 +63,7 @@
           <div class="reply__row">
             <span class="reply__avatar" aria-hidden="true">{{ (who[:1] or '?')|upper }}</span>
             <div class="reply__body">
-              <p class="reply__meta"><strong>{{ who }}</strong> · <time datetime="{{ r.created }}">{{ r.created|nicedatetime }}</time>{% if g.user and 'admin' in g.user.roles %} · <form method="post" action="/board/{{ post.id }}/replies/{{ r.id }}/remove" class="admin-remove-form"><button type="submit" class="admin-remove" data-confirm="Do you want to remove this reply?">Remove</button></form>{% endif %}</p>
+              <div class="reply__meta"><strong>{{ who }}</strong> · <time datetime="{{ r.created }}">{{ r.created|nicedatetime }}</time>{% if g.user and 'admin' in g.user.roles %} · <form method="post" action="/board/{{ post.id }}/replies/{{ r.id }}/remove" class="admin-remove-form"><button type="submit" class="admin-remove" data-confirm="Do you want to remove this reply?">Remove</button></form>{% endif %}</div>
               <p class="reply__text">{{ r.text }}</p>
               {% if r.depth < 2 %}
                 {% if g.user %}

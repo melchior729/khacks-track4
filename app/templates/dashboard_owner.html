@@ -112,14 +112,27 @@
 
   {# ---- Overview ---- #}
   <div class="od-panel" role="tabpanel" id="od-panel-overview" aria-labelledby="od-tab-overview"{% if tab != 'overview' %} hidden{% endif %}>
-    {% if plus %}
-    <section class="od-card" aria-labelledby="od-finds-h">
-      <h2 id="od-finds-h" class="od-section-h">What Stands Out</h2>
-      {% if i.findings %}
-      <ul class="od-finds">
-        {% for f in i.findings %}<li class="portal-card"><strong>{{ f.head }}</strong><span>{{ f.text }}</span></li>{% endfor %}
+    {% if is_verified_owner %}
+    <section class="portal-card od-card od-ask" aria-labelledby="od-ask-h">
+      <div class="od-ask__head">
+        <div>
+          <h2 id="od-ask-h">Ask AI About {{ business_name }}</h2>
+          <p class="muted od-ask__sub">{% if plus %}Ask about your traffic, searches, popular times or what neighbours are saying on the board.{% else %}Ask about your views, leads or what neighbours are saying on the board.{% endif %}</p>
+        </div>
+        <a class="od-ask__open" href="{{ url_for('ask_page', mode='owner', business=business_id) }}">Open Full Chat →</a>
+      </div>
+      <form class="od-ask__form" action="/ask" method="get" role="search">
+        <input type="hidden" name="mode" value="owner">
+        <input type="hidden" name="business" value="{{ business_id }}">
+        <label class="visually-hidden" for="od-ask-q">Ask about {{ business_name }}</label>
+        <input id="od-ask-q" type="search" name="q" maxlength="500" placeholder="Ask about your traffic, searches, or board mentions…" required>
+        <button class="btn" type="submit">Ask AI</button>
+      </form>
+      <ul class="od-ask__chips" aria-label="Example questions">
+        {% for q in owner_ask_suggestions %}
+        <li><a href="{{ url_for('ask_page', mode='owner', business=business_id, q=q) }}">{{ q }}</a></li>
+        {% endfor %}
       </ul>
-      {% else %}<p class="muted">Not enough visits in these dates to say much yet. Try a longer range.</p>{% endif %}
     </section>
     {% endif %}
     <section class="portal-card od-card" aria-labelledby="od-leads-h">
@@ -148,7 +161,7 @@
       </section>
       <div class="od-stack">
         <section class="portal-card od-card" aria-labelledby="od-signed-h">
-          <h2 id="od-signed-h">Signed In or Not</h2>
+          <h2 id="od-signed-h">Sign-In Status</h2>
           {{ breakdown(i.signed_in, "No visits in these dates.") }}
         </section>
         <section class="portal-card od-card" aria-labelledby="od-devices-h">
@@ -186,7 +199,6 @@
       </div>
       <p class="od-heat-key muted" aria-hidden="true">Fewer
         {% for n in range(1, 5) %}<span class="od-heat__c od-heat__c--{{ n }}"></span>{% endfor %} More</p>
-      <p class="muted od-note">Morning is 6 to 11 am, midday 11 to 2, afternoon 2 to 5, evening 5 to 9, night after 9.</p>
       {% else %}<p class="muted">No visits in these dates.</p>{% endif %}
     </section>
     {% else %}{% include "_plus_offer.html" %}{% endif %}

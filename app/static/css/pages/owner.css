@@ -66,6 +66,8 @@
 
 .od-card { margin: 0 0 16px; }
 .od-card h2 { font-family: var(--sans); font-size: 1.15rem; margin: 0 0 14px; }
+.od-card > p.muted { margin: 0; }
+.od-card > :last-child { margin-bottom: 0; }
 .od-card__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; margin: 0 0 10px; }
 .od-card__head h2 { margin: 0; }
 .od-note { margin: 12px 0 0; }
@@ -132,6 +134,27 @@
 .od-tab:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; border-radius: 6px 6px 0 0; }
 .od-panel[hidden] { display: none; }
 
+/* overview ask AI bar */
+.od-ask__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; margin: 0 0 12px; }
+.od-ask__head h2 { margin: 0 0 2px; }
+.od-ask__sub { margin: 0; font-size: 0.95rem; }
+.od-ask__open, .od-ask__open:visited { font-size: 0.92rem; font-weight: 700; color: var(--primary); text-decoration: none; white-space: nowrap; }
+.od-ask__open:hover { text-decoration: underline; }
+.od-ask__form { display: flex; gap: 8px; margin: 0 0 12px; }
+.od-ask__form input[type="search"] {
+  flex: 1; min-width: 0; max-width: none; margin: 0; min-height: 46px; padding: 0 14px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit;
+}
+.od-ask__form input[type="search"]:focus, .od-ask__form input[type="search"]:focus-visible { outline: none; border-color: var(--primary); }
+.od-ask__form .btn { min-height: 46px; }
+.od-ask__chips { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.od-ask__chips a, .od-ask__chips a:visited {
+  display: inline-block; padding: 7px 13px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--text);
+  font-size: 0.88rem; font-weight: 600; text-decoration: none;
+}
+.od-ask__chips a:hover { border-color: var(--primary); color: var(--primary); }
+
 /* what stands out */
 .od-section-h { font-family: var(--sans); font-size: 1.15rem; margin: 0 0 12px; }
 .od-finds { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
@@ -139,6 +162,7 @@
 .od-finds strong { font-size: 1.05rem; }
 
 .od-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 0 0 16px; align-items: start; }
+.od-stack { display: grid; gap: 16px; }
 .od-grid .od-card, .od-stack .od-card:last-child { margin: 0; }
 
 .od-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
@@ -162,11 +186,12 @@
 .od-heat-wrap { overflow-x: auto; }
 .od-heat { border-collapse: separate; border-spacing: 4px; width: 100%; min-width: 30rem; table-layout: fixed; }
 .od-heat th, .od-heat td { border: 0; font-size: 1rem; }
-.od-heat thead td:first-child { width: 7rem; }
+.od-heat thead td:first-child { width: 7.5rem; }
 .od-heat th { font-weight: 600; color: var(--text-soft); font-size: 1rem; text-align: center; padding: 0 0 4px; }
-.od-heat tbody th { text-align: left; color: var(--text); padding: 0 8px 0 0; white-space: nowrap; vertical-align: middle; }
+.od-heat tbody th { text-align: left; color: var(--text); padding: 0 10px 0 0; white-space: nowrap; vertical-align: middle; font-variant-numeric: tabular-nums; }
+.od-heat td.od-heat__c,
 .od-heat__c {
-  position: relative; height: 46px; border-radius: 6px; text-align: center; font-weight: 600;
+  position: relative; height: 46px; padding: 0; border-radius: 6px; text-align: center; vertical-align: middle; font-weight: 600;
   font-variant-numeric: tabular-nums; background: var(--surface-2); color: var(--text);
 }
 .od-heat__c--1 { background: var(--od-heat-1); }
@@ -189,7 +214,7 @@
   .od-custom > summary { width: 100%; }
   .od-tab { flex: 1; justify-content: center; padding: 0 6px; }
   .od-heat { min-width: 0; border-spacing: 3px; }
-  .od-heat thead td:first-child { width: 84px; }
+  .od-heat thead td:first-child { width: 96px; }
   .od-heat tbody th { font-size: 16px; padding-right: 4px; }
   .od-wide { display: none; }
   .od-narrow { display: inline; }

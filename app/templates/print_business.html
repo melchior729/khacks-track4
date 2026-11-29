@@ -1,0 +1,82 @@
+{% extends "_print_sheet.html" %}
+{% block title %}QR Sign · {{ b.name|titlecase }} · Fergie{% endblock %}
+{% block sheet %}
+<header class="ps-mast">
+  <span class="ps-mast__brand">Fergie, Ontario · Local Directory</span>
+  <span class="ps-mast__meta">{{ b.category_name or b.category|replace('-', ' ')|titlecase }}{% if b.subcategory %} · {{ b.subcategory|titlecase }}{% endif %}</span>
+</header>
+
+<div>
+  <h1 class="ps-title ps-title--serif">{{ b.name|titlecase }}</h1>
+  {% if b.description %}<p class="ps-lead">{{ b.description }}</p>{% endif %}
+</div>
+
+<div class="ps-biz-grid">
+  <section class="ps-block">
+    <h2 class="ps-block__h">Hours</h2>
+    {% if b.status and b.status != 'open' %}
+    <div class="ps-hours-box">
+      <strong>Permanently closed.</strong>
+      <p class="ps-hours-box__sub">Scan the QR code for archived listing details or nearby alternatives in Fergie.</p>
+    </div>
+    {% elif b.hours_week %}
+    <table class="ps-hours">
+      <tbody>
+        {% for row in b.hours_week %}
+        <tr>
+          <th scope="row">{{ row.display }}</th>
+          <td>
+            {% if row.spans %}
+              {% for s in row.spans %}{{ s[0] }} – {{ s[1] }}{% if not loop.last %}, {% endif %}{% endfor %}
+            {% else %}
+              <span class="ps-hours__closed">Closed</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="ps-hours-box">
+      <strong>{{ b.hours_note or 'Hours not listed' }}</strong>
+      <p class="ps-hours-box__sub">{% if b.phone %}Call {{ b.phone }} ahead to confirm availability.{% else %}Check the listing online for current hours.{% endif %}</p>
+    </div>
+    {% endif %}
+    {% if b.hours_note and b.hours_week %}<p class="ps-note">{{ b.hours_note }}</p>{% endif %}
+    {% if b.seasonal %}<p class="ps-note">Seasonal hours: open {{ b.seasonal.open_from }} to {{ b.seasonal.open_to }}.</p>{% endif %}
+  </section>
+
+  <aside class="ps-qr-card" aria-label="QR code to live business page">
+    <div class="ps-qr-card__svg">{{ qr_svg|safe }}</div>
+    <p class="ps-qr-card__title">Scan for Live Hours &amp; Updates</p>
+    <p class="ps-qr-card__sub">Holiday hours, deals, accessibility and contact links. Always current on Fergie's town portal.</p>
+    <p class="ps-qr-card__url">{{ qr_display_url }}</p>
+  </aside>
+</div>
+
+<section class="ps-block ps-block--wide">
+  <h2 class="ps-block__h">Find &amp; Reach Us</h2>
+  <ul class="ps-facts">
+    {% if b.address %}
+    <li><span class="ps-facts__k">Address</span><span class="ps-facts__v">{{ b.address.street|titlecase }}, {{ b.address.town }}, {{ b.address.province }}</span></li>
+    {% endif %}
+    {% if b.phone %}
+    <li><span class="ps-facts__k">Phone</span><span class="ps-facts__v">{{ b.phone }}</span></li>
+    {% endif %}
+    {% if b.website %}
+    <li><span class="ps-facts__k">Website</span><span class="ps-facts__v">{{ b.website|replace('https://', '')|replace('http://', '') }}</span></li>
+    {% endif %}
+    {% if b.area_served %}
+    <li><span class="ps-facts__k">Area Served</span><span class="ps-facts__v">{{ b.area_served if b.area_served is string else b.area_served|join(', ') }}</span></li>
+    {% endif %}
+    {% if b.payment %}
+    <li><span class="ps-facts__k">Payment</span><span class="ps-facts__v">{{ b.payment|join(', ')|titlecase }}</span></li>
+    {% endif %}
+  </ul>
+</section>
+
+<footer class="ps-foot">
+  <span>Town of Fergie, Ontario</span>
+  <span>Printed {{ printed_date }}</span>
+</footer>
+{% endblock %}

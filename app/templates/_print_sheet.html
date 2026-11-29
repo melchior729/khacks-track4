@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Print Sheet · Fergie{% endblock %}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@600&display=swap">
+{% include "_theme_head.html" %}
+<link rel="stylesheet" href="/static/css/print_sheet.css">
+</head>
+<body class="ps-body">
+  <div class="ps-bar no-print" role="region" aria-label="Print options">
+    <div class="ps-bar__left">
+      <a class="ps-bar__back" href="{{ back_url }}">← {{ back_label }}</a>
+      <span class="ps-bar__hint">Formatted for 1-page US Letter · Ink-friendly white paper</span>
+    </div>
+    <div class="ps-bar__right">
+      {% block bar_controls %}{% endblock %}
+      <button type="button" class="ps-print-btn" id="psPrintBtn">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="7"/></svg>
+        Print / Save as PDF
+      </button>
+    </div>
+  </div>
+
+  <main class="ps-sheet">
+    {% block sheet %}{% endblock %}
+  </main>
+
+  <script>
+    (function () {
+      var btn = document.getElementById("psPrintBtn");
+      if (btn) btn.addEventListener("click", function () { window.print(); });
+      var tog = document.getElementById("psTabsToggle");
+      var tabs = document.getElementById("psTabsWrap");
+      if (tog && tabs) {
+        tog.addEventListener("change", function () { tabs.hidden = !tog.checked; });
+      }
+    })();
+  </script>
+</body>
+</html>

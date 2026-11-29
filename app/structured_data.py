@@ -1,14 +1,18 @@
 """Schema.org JSON-LD builders for Fergie (Lighthouse Keeper).
 
 Produces validator-clean JSON-LD for businesses (LocalBusiness subtypes,
-OpeningHoursSpecification, PostalAddress, GeoCoordinates, Offer), events
-(Event, Place, Offer), and the town front door (WebSite + SearchAction).
+OpeningHoursSpecification with seasonal bounds and holiday exceptions,
+PostalAddress, GeoCoordinates, Offer), events (Event, Place/VirtualLocation,
+Offer, status/attendance), community board posts (SocialMediaPosting), and
+the town front door (WebSite + SearchAction).
 """
 from __future__ import annotations
 
 import json
 import re
 from datetime import date
+
+from app.db import today_local
 
 _SCHEMA_DAY = {
     "mon": "https://schema.org/Monday",
@@ -73,62 +77,88 @@ _CAT_SCHEMA_TYPE = {
     "personal-care": "HealthAndBeautyBusiness",
 }
 
+_EVENT_STATUS_MAP = {
+    "scheduled": "https://schema.org/EventScheduled",
+    "cancelled": "https://schema.org/EventCancelled",
+    "postponed": "https://schema.org/EventPostponed",
+    "rescheduled": "https://schema.org/EventRescheduled",
+    "moved_online": "https://schema.org/EventMovedOnline",
+}
 
-def _schema_type_for_business(b: dict) -> "str | list[str]":
-    # The seed names each business's schema.org type (a string, or a list
-    # like ["Museum", "LocalBusiness"]); only guess when it doesn't.
-    given = b.get("schema_type")
-    if isinstance(given, str) and given.strip():
-        return given.strip()
-    if isinstance(given, list):
-        types = [t.strip() for t in given if isinstance(t, str) and t.strip()]
-        if types:
-            return types if len(types) > 1 else types[0]
+_ATTENDANCE_MODE_MAP = {
+    "in_person": "https://schema.org/OfflineEventAttendanceMode",
+    "online": "https://schema.org/OnlineEventAttendanceMode",
+    "mixed": "https://schema.org/MixedEventAttendanceMode",
+}
+
+
+def _schema_type_for_business(b: dict) -> str | list[str]:
+    explicit = b.get("schema_type")
+    if isinstance(explicit, str) and explicit.strip():
+        return explicit.strip()
+    if isinstance(explicit, list):
+        cleaned = [str(x).strip() for x in explicit if str(x).strip()]
+        if len(cleaned) == 1:
+            return cleaned[0]
+        if cleaned:
+            return cleaned
     sub = (b.get("subcategory") or "").strip().lower()
     if sub in _SUBCAT_SCHEMA_TYPE:
         return _SUBCAT_SCHEMA_TYPE[sub]
     return _CAT_SCHEMA_TYPE.get(b.get("category") or "", "LocalBusiness")
 
 
-def _season_window(b: dict, today: "date | None" = None) -> "tuple[str, str] | None":
-    """A seasonal business's current season, or its next one if it's closed
-    for the year now, as ISO dates. Seasons may wrap New Year."""
-    seasonal = b.get("seasonal") or {}
-    try:
-        f_m, f_d = (int(x) for x in str(seasonal["open_from"]).split("-"))
-        t_m, t_d = (int(x) for x in str(seasonal["open_to"]).split("-"))
-        if today is None:
-            from app.db import today_local
-            today = today_local()
-        for year in (today.year - 1, today.year, today.year + 1):
-            start = date(year, f_m, f_d)
-            end = date(year + (1 if (t_m, t_d) < (f_m, f_d) else 0), t_m, t_d)
-            if end >= today:
-                return start.isoformat(), end.isoformat()
-    except (KeyError, ValueError, TypeError):
+def _seasonal_bounds(seasonal: dict | None, ref: date | None = None) -> tuple[str, str] | None:
+    """Resolve MM-DD open_from/open_to into ISO (validFrom, validThrough)."""
+    if not isinstance(seasonal, dict):
         return None
-    return None
+    raw_from = str(seasonal.get("open_from") or "").strip()
+    raw_to = str(seasonal.get("open_to") or "").strip()
+    if not re.fullmatch(r"\d{2}-\d{2}", raw_from) or not re.fullmatch(r"\d{2}-\d{2}", raw_to):
+        return None
+    today = ref or today_local()
+    m1, d1 = int(raw_from[:2]), int(raw_from[3:])
+    m2, d2 = int(raw_to[:2]), int(raw_to[3:])
+    try:
+        if (m1, d1) <= (m2, d2):
+            start = date(today.year, m1, d1)
+            end = date(today.year, m2, d2)
+            if today > end:
+                start = date(today.year + 1, m1, d1)
+                end = date(today.year + 1, m2, d2)
+        else:
+            # Wraps across New Year (e.g., 10-15 to 03-31).
+            if (today.month, today.day) <= (m2, d2):
+                start = date(today.year - 1, m1, d1)
+                end = date(today.year, m2, d2)
+            else:
+                start = date(today.year, m1, d1)
+                end = date(today.year + 1, m2, d2)
+    except ValueError:
+        return None
+    return start.isoformat(), end.isoformat()
 
 
-def _opening_hours_specs(b: dict) -> list[dict]:
+def _opening_hours_specs(b: dict, ref: date | None = None) -> list[dict]:
     if (b.get("status") or "open") != "open":
         return []
     hours = b.get("hours") or {}
-    season = _season_window(b)  # weekly hours only hold within the season
+    bounds = _seasonal_bounds(b.get("seasonal"), ref=ref)
     specs: list[dict] = []
     for day_key, schema_day in _SCHEMA_DAY.items():
         spans = hours.get(day_key) or []
         for span in spans:
             if isinstance(span, (list, tuple)) and len(span) == 2 and span[0] and span[1]:
-                spec = {
+                entry = {
                     "@type": "OpeningHoursSpecification",
                     "dayOfWeek": schema_day,
                     "opens": str(span[0]),
                     "closes": str(span[1]),
                 }
-                if season:
-                    spec["validFrom"], spec["validThrough"] = season
-                specs.append(spec)
+                if bounds:
+                    entry["validFrom"] = bounds[0]
+                    entry["validThrough"] = bounds[1]
+                specs.append(entry)
     return specs
 
 
@@ -136,15 +166,9 @@ def _special_hours_specs(b: dict) -> list[dict]:
     if (b.get("status") or "open") != "open":
         return []
     specs: list[dict] = []
-    from app.db import within_seasonal
     for exc in b.get("hours_exceptions") or []:
         d = exc.get("date")
         if not d:
-            continue
-        try:
-            if not within_seasonal(b, date.fromisoformat(d)):
-                continue  # closed for the season anyway, as the page says
-        except ValueError:
             continue
         if exc.get("closed"):
             specs.append({
@@ -155,9 +179,8 @@ def _special_hours_specs(b: dict) -> list[dict]:
                 "closes": "00:00",
             })
         else:
-            # The seed keeps a changed day's hours under "hours".
-            for span in exc.get("hours") or exc.get("spans") or []:
-                if isinstance(span, (list, tuple)) and len(span) == 2:
+            for span in (exc.get("hours") or exc.get("spans") or []):
+                if isinstance(span, (list, tuple)) and len(span) == 2 and span[0] and span[1]:
                     specs.append({
                         "@type": "OpeningHoursSpecification",
                         "validFrom": d,
@@ -168,7 +191,7 @@ def _special_hours_specs(b: dict) -> list[dict]:
     return specs
 
 
-def business_jsonld(b: dict, page_url: str) -> dict:
+def business_jsonld(b: dict, page_url: str, ref: date | None = None) -> dict:
     """Build a Schema.org LocalBusiness (or subtype) JSON-LD dict."""
     doc: dict = {
         "@context": "https://schema.org",
@@ -215,18 +238,22 @@ def business_jsonld(b: dict, page_url: str) -> dict:
     if same_as:
         doc["sameAs"] = same_as
 
-    hours = _opening_hours_specs(b)
+    hours = _opening_hours_specs(b, ref=ref)
     if hours:
         doc["openingHoursSpecification"] = hours
     special = _special_hours_specs(b)
     if special:
         doc["specialOpeningHoursSpecification"] = special
 
-    payment = b.get("payment") or b.get("payment_methods")
-    if payment:
-        doc["paymentAccepted"] = ", ".join(str(p).replace("_", " ").title() for p in payment)
+    payments = b.get("payment") or b.get("payment_methods")
+    if payments:
+        doc["paymentAccepted"] = ", ".join(str(p) for p in payments)
     if b.get("languages"):
         doc["knowsLanguage"] = list(b["languages"])
+    if b.get("cuisine"):
+        doc["servesCuisine"] = list(b["cuisine"])
+    if b.get("area_served"):
+        doc["areaServed"] = b["area_served"]
 
     deals = b.get("deals") or []
     if deals:
@@ -256,19 +283,18 @@ def business_jsonld(b: dict, page_url: str) -> dict:
 
 def event_jsonld(e: dict, page_url: str) -> dict:
     """Build a Schema.org Event JSON-LD dict."""
-    is_online = e.get("attendance_mode") == "online"
+    mode = e.get("attendance_mode") or "in_person"
+    is_online = mode == "online"
+    is_mixed = mode == "mixed"
+    status_key = (e.get("event_status") or "scheduled").strip().lower()
     doc: dict = {
         "@context": "https://schema.org",
         "@type": "Event",
         "@id": page_url,
         "name": e.get("title"),
         "url": page_url,
-        "eventStatus": "https://schema.org/EventScheduled",
-        "eventAttendanceMode": (
-            "https://schema.org/OnlineEventAttendanceMode"
-            if is_online
-            else "https://schema.org/OfflineEventAttendanceMode"
-        ),
+        "eventStatus": _EVENT_STATUS_MAP.get(status_key, _EVENT_STATUS_MAP["scheduled"]),
+        "eventAttendanceMode": _ATTENDANCE_MODE_MAP.get(mode, _ATTENDANCE_MODE_MAP["in_person"]),
     }
     if e.get("description"):
         doc["description"] = e["description"]
@@ -276,24 +302,29 @@ def event_jsonld(e: dict, page_url: str) -> dict:
         doc["startDate"] = e["starts"]
     if e.get("ends"):
         doc["endDate"] = e["ends"]
+    if e.get("previous_starts") and status_key == "rescheduled":
+        doc["previousStartDate"] = e["previous_starts"]
 
+    physical = {
+        "@type": "Place",
+        "name": e.get("venue_name") or e.get("location_text") or "Fergie, Ontario",
+        "address": {
+            "@type": "PostalAddress",
+            "addressLocality": "Fergie",
+            "addressRegion": "ON",
+            "addressCountry": "CA",
+        },
+    }
+    virtual = {
+        "@type": "VirtualLocation",
+        "url": e.get("online_url") or page_url,
+    }
     if is_online:
-        doc["location"] = {
-            "@type": "VirtualLocation",
-            "url": e.get("online_url") or page_url,
-        }
+        doc["location"] = virtual
+    elif is_mixed:
+        doc["location"] = [physical, virtual]
     else:
-        place: dict = {
-            "@type": "Place",
-            "name": e.get("venue_name") or e.get("location_text") or "Fergie, Ontario",
-            "address": {
-                "@type": "PostalAddress",
-                "addressLocality": "Fergie",
-                "addressRegion": "ON",
-                "addressCountry": "CA",
-            },
-        }
-        doc["location"] = place
+        doc["location"] = physical
 
     if e.get("organizer_name"):
         doc["organizer"] = {
@@ -323,6 +354,26 @@ def event_jsonld(e: dict, page_url: str) -> dict:
             })
         doc["offers"] = offers
 
+    return doc
+
+
+def board_post_jsonld(post: dict, page_url: str, author_name: str | None = None) -> dict:
+    """Build a Schema.org SocialMediaPosting JSON-LD dict for an approved board post."""
+    doc: dict = {
+        "@context": "https://schema.org",
+        "@type": "SocialMediaPosting",
+        "@id": page_url,
+        "headline": post.get("title"),
+        "url": page_url,
+    }
+    if post.get("body"):
+        doc["articleBody"] = post["body"]
+    if post.get("created"):
+        doc["datePublished"] = post["created"]
+    if author_name:
+        doc["author"] = {"@type": "Person", "name": author_name}
+    if post.get("kind_label"):
+        doc["articleSection"] = post["kind_label"]
     return doc
 
 

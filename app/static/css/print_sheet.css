@@ -1,0 +1,287 @@
+/* Printable corkboard sheets (/business/<id>/poster, /board/<id>/flyer,
+   /events/<id>/poster, /bulletin). Screen preview matches Fergie's theme;
+   the sheet itself is always crisp black-on-white US Letter paper so it
+   prints cleanly without wasting ink in dark mode. */
+
+:root {
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --brand: "Jost", var(--sans);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { font-size: 16px; }
+body.ps-body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  line-height: 1.5;
+  padding: 0 16px 48px;
+}
+
+/* ---------- screen preview toolbar (hidden when printing) ---------- */
+.ps-bar {
+  max-width: 8.5in;
+  margin: 22px auto 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+.ps-bar__left { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.ps-bar__back, .ps-bar__back:visited {
+  font-weight: 700; font-size: 0.96rem; color: var(--primary); text-decoration: none;
+}
+.ps-bar__back:hover { text-decoration: underline; }
+.ps-bar__hint { font-size: 0.88rem; color: var(--text-soft); }
+.ps-bar__right { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+
+.ps-toggle {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 0.92rem; font-weight: 600; color: var(--text); cursor: pointer;
+  padding: 6px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface);
+}
+.ps-toggle input { width: 17px; height: 17px; margin: 0; accent-color: var(--primary); cursor: pointer; }
+
+.ps-print-btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  min-height: 42px; padding: 0 18px; border-radius: 10px;
+  border: 1px solid var(--primary); background: var(--primary); color: var(--on-primary);
+  font: 700 0.95rem/1 var(--sans); cursor: pointer;
+}
+.ps-print-btn:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+.ps-print-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- the US Letter paper sheet ---------- */
+.ps-sheet {
+  --ink: #1A1815;
+  --ink-soft: #575148;
+  --ink-faint: #756E63;
+  --rule: #D6CFC3;
+  --rule-strong: #1A1815;
+  --tint: #F6F2EA;
+  max-width: 8.5in;
+  min-height: 10.2in;
+  margin: 0 auto;
+  padding: 0.55in 0.62in;
+  background: #FFFFFF;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.22);
+  display: flex;
+  flex-direction: column;
+}
+:where(.ps-sheet) :where(h1, h2, h3, p) { margin: 0; }
+.ps-sheet a { color: var(--ink); text-decoration: none; }
+
+/* masthead */
+.ps-mast {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
+  padding-bottom: 12px; border-bottom: 2px solid var(--rule-strong); margin-bottom: 24px;
+}
+.ps-mast__brand {
+  font: 600 0.85rem/1 var(--brand); letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink);
+}
+.ps-mast__meta {
+  font-size: 0.85rem; font-weight: 600; color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.06em;
+}
+
+.ps-pill {
+  display: inline-block; padding: 5px 12px; border-radius: 999px;
+  border: 1.5px solid var(--ink); font-size: 0.8rem; font-weight: 800;
+  letter-spacing: 0.08em; text-transform: uppercase;
+}
+.ps-pill--solid { background: var(--ink); color: #FFFFFF; }
+
+.ps-title {
+  font: 800 clamp(1.95rem, 4.5vw, 2.7rem)/1.1 var(--sans);
+  letter-spacing: -0.02em; color: var(--ink);
+}
+.ps-title--serif { font-family: var(--serif); font-weight: 700; }
+.ps-lead {
+  margin-top: 14px; font-size: 1.08rem; line-height: 1.55; color: var(--ink-soft); max-width: 42rem;
+}
+
+/* ---------- shop-window business sign ---------- */
+.ps-biz-grid {
+  display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(220px, 0.85fr);
+  gap: 30px; align-items: start; margin-top: 30px;
+}
+.ps-block { margin-bottom: 22px; }
+.ps-block:last-child { margin-bottom: 0; }
+.ps-block--wide { margin-top: 28px; flex: 1; }
+.ps-block__h {
+  font-size: 0.78rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--ink-soft); padding-bottom: 7px; border-bottom: 1px solid var(--rule); margin-bottom: 10px;
+}
+
+.ps-hours { width: 100%; border-collapse: collapse; font-size: 0.98rem; }
+.ps-hours tr { border-bottom: 1px solid #ECE7DD; }
+.ps-hours tr:last-child { border-bottom: none; }
+.ps-hours th { text-align: left; font-weight: 600; padding: 7px 12px 7px 0; color: var(--ink); }
+.ps-hours td { text-align: right; padding: 7px 0; font-variant-numeric: tabular-nums; color: var(--ink); }
+.ps-hours tr:first-child th, .ps-hours tr:first-child td { padding-top: 2px; }
+.ps-hours__closed { color: var(--ink-faint); }
+.ps-note { margin-top: 10px; font-size: 0.92rem; color: var(--ink-soft); line-height: 1.45; }
+.ps-hours-box {
+  margin-top: 14px; padding: 14px 16px; border-radius: 10px; background: var(--tint); border: 1px solid var(--rule);
+  font-size: 0.96rem; color: var(--ink); line-height: 1.5;
+}
+.ps-hours-box__sub { margin-top: 4px; font-size: 0.9rem; color: var(--ink-soft); }
+
+/* wide, clean horizontal contact lines */
+.ps-facts { list-style: none; margin: 0; padding: 0; font-size: 0.98rem; }
+.ps-facts li {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 24px;
+  padding: 10px 0; border-bottom: 1px solid #ECE7DD;
+}
+.ps-facts li:first-child { padding-top: 4px; }
+.ps-facts li:last-child { border-bottom: none; }
+.ps-facts__k { font-weight: 600; color: var(--ink-soft); flex: none; min-width: 7rem; }
+.ps-facts__v { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
+
+.ps-qr-card {
+  border: 1.5px solid var(--ink); border-radius: 12px; padding: 18px 16px 16px;
+  text-align: center; background: #FFFFFF;
+}
+.ps-qr-card__svg { width: 184px; height: 184px; margin: 0 auto 12px; }
+.ps-qr-card__svg svg { display: block; width: 100%; height: 100%; }
+.ps-qr-card__title { font-size: 0.98rem; font-weight: 800; line-height: 1.25; color: var(--ink); }
+.ps-qr-card__sub { margin-top: 6px; font-size: 0.84rem; color: var(--ink-soft); line-height: 1.4; }
+.ps-qr-card__url {
+  margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--rule);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.74rem;
+  color: var(--ink-soft); word-break: break-all;
+}
+
+/* ---------- board flyer ---------- */
+.ps-flyer-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 16px; }
+.ps-flyer-where { font-size: 0.92rem; font-weight: 600; color: var(--ink-soft); }
+.ps-flyer-body {
+  margin-top: 16px; font-size: 1.15rem; line-height: 1.62; color: var(--ink);
+  white-space: pre-line; flex: 1;
+}
+
+.ps-qr-strip {
+  margin-top: 26px; padding: 15px 18px; border: 1.5px solid var(--ink); border-radius: 10px;
+  display: flex; align-items: center; gap: 18px; background: var(--tint);
+}
+.ps-qr-strip__svg { width: 104px; height: 104px; flex: none; background: #FFFFFF; padding: 4px; border-radius: 6px; border: 1px solid var(--rule); }
+.ps-qr-strip__svg svg { display: block; width: 100%; height: 100%; }
+.ps-qr-strip__text { flex: 1; min-width: 0; }
+.ps-qr-strip__h { font-size: 1rem; font-weight: 800; color: var(--ink); }
+.ps-qr-strip__p { margin-top: 4px; font-size: 0.9rem; color: var(--ink-soft); }
+.ps-qr-strip__url {
+  margin-top: 7px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.78rem; color: var(--ink); word-break: break-all;
+}
+
+/* tear-off tabs */
+.ps-tabs-wrap { margin-top: 24px; padding-top: 10px; border-top: 1.5px dashed var(--ink-soft); }
+.ps-tabs-wrap[hidden] { display: none; }
+.ps-tabs-hint {
+  font-size: 0.72rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--ink-faint); text-align: center; margin-bottom: 8px;
+}
+.ps-tabs {
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+  border-top: 1px dashed var(--rule);
+}
+.ps-tab {
+  border-right: 1px dashed var(--ink-soft); padding: 10px 6px;
+  min-height: 1.45in; display: flex; flex-direction: column; justify-content: space-between;
+  align-items: center; text-align: center;
+}
+.ps-tab:last-child { border-right: none; }
+.ps-tab__title {
+  font-size: 0.76rem; font-weight: 800; line-height: 1.2; color: var(--ink);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.ps-tab__url {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.65rem; color: var(--ink-soft); word-break: break-all; margin-top: 6px;
+}
+
+/* ---------- event poster ---------- */
+.ps-event-band {
+  margin-top: 24px; padding: 18px 22px; border-radius: 10px;
+  background: var(--tint); border: 1.5px solid var(--ink);
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 26px;
+}
+.ps-event-band__k {
+  font-size: 0.74rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-soft);
+}
+.ps-event-band__v { margin-top: 4px; font-size: 1.06rem; font-weight: 700; color: var(--ink); line-height: 1.35; }
+.ps-event-desc { margin-top: 24px; font-size: 1.12rem; line-height: 1.62; color: var(--ink); flex: 1; }
+
+/* ---------- weekly town bulletin (broadsheet dateline pattern) ---------- */
+.ps-bull-banner { text-align: center; margin-bottom: 6px; }
+.ps-bull-banner h1 { font: 800 2.2rem/1.08 var(--serif); letter-spacing: -0.015em; color: var(--ink); }
+.ps-bull-sub { margin-top: 8px; font-size: 0.94rem; color: var(--ink-soft); }
+.ps-bull-dateline {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px;
+  margin: 14px 0 20px; padding: 8px 0;
+  border-top: 2px solid var(--ink); border-bottom: 1px solid var(--rule);
+  font-size: 0.78rem; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink);
+}
+.ps-bull-dateline__right { color: var(--ink-soft); }
+
+.ps-bull-alert {
+  border: 1.5px solid var(--ink); border-radius: 8px; padding: 12px 16px;
+  background: var(--tint); margin-bottom: 20px;
+}
+.ps-bull-alert__h {
+  font-size: 0.76rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 6px;
+}
+.ps-bull-alert ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 0.9rem; line-height: 1.4; }
+
+.ps-bull-cols {
+  display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 28px; flex: 1;
+}
+.ps-bull-list { list-style: none; margin: 0; padding: 0; }
+.ps-bull-list li { padding: 9px 0; border-bottom: 1px solid #ECE7DD; }
+.ps-bull-list li:first-child { padding-top: 0; }
+.ps-bull-list li:last-child { border-bottom: none; padding-bottom: 0; }
+.ps-bull-item__title { font-size: 0.96rem; font-weight: 700; color: var(--ink); line-height: 1.32; }
+.ps-bull-item__meta { margin-top: 3px; font-size: 0.84rem; color: var(--ink-soft); line-height: 1.42; }
+
+.ps-bull-foot {
+  margin-top: 20px; padding-top: 14px; border-top: 1.5px solid var(--ink);
+  display: flex; align-items: center; gap: 16px;
+}
+.ps-bull-foot__svg { width: 82px; height: 82px; flex: none; }
+.ps-bull-foot__svg svg { display: block; width: 100%; height: 100%; }
+.ps-bull-foot__text { font-size: 0.86rem; color: var(--ink-soft); line-height: 1.45; }
+.ps-bull-foot__text strong { color: var(--ink); }
+
+/* sheet footer */
+.ps-foot {
+  margin-top: 24px; padding-top: 10px; border-top: 1px solid var(--rule);
+  display: flex; justify-content: space-between; gap: 12px;
+  font-size: 0.8rem; color: var(--ink-faint);
+}
+
+@media (max-width: 44rem) {
+  .ps-sheet { padding: 24px 20px; min-height: 0; }
+  .ps-biz-grid, .ps-event-band, .ps-bull-cols { grid-template-columns: 1fr; }
+  .ps-facts li { flex-direction: column; gap: 2px; }
+  .ps-facts__v { text-align: left; }
+  .ps-qr-strip { flex-direction: column; text-align: center; }
+  .ps-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media print {
+  @page { size: letter portrait; margin: 0.4in; }
+  body.ps-body { background: #FFFFFF !important; padding: 0 !important; margin: 0 !important; }
+  .ps-bar, .no-print { display: none !important; }
+  .ps-sheet {
+    max-width: none; min-height: 0; width: 100%; margin: 0; padding: 0;
+    border: none; border-radius: 0; box-shadow: none;
+  }
+  .ps-qr-card, .ps-qr-strip, .ps-event-band, .ps-bull-alert, .ps-tabs-wrap {
+    break-inside: avoid;
+  }
+}

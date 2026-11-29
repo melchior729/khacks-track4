@@ -1,0 +1,51 @@
+{% extends "_print_sheet.html" %}
+{% block title %}Corkboard Flyer · {{ post.title }} · Fergie{% endblock %}
+{% block bar_controls %}
+<label class="ps-toggle">
+  <input type="checkbox" id="psTabsToggle" checked>
+  Include tear-off tabs
+</label>
+{% endblock %}
+{% block sheet %}
+<header class="ps-mast">
+  <span class="ps-mast__brand">Fergie, Ontario · Community Board</span>
+  <span class="ps-mast__meta">Corkboard Flyer</span>
+</header>
+
+<div class="ps-flyer-top">
+  <span class="ps-pill ps-pill--solid">{{ post.kind_label }}</span>
+  <span class="ps-flyer-where">
+    {%- if post.neighbourhood %}{{ post.neighbourhood|neighbourhood }} · {% endif -%}
+    Posted {{ post.created|nicedate }}
+  </span>
+</div>
+
+<h1 class="ps-title">{{ post.title }}</h1>
+<p class="ps-flyer-body">{{ post.body }}</p>
+
+<div class="ps-qr-strip">
+  <div class="ps-qr-strip__svg">{{ qr_svg|safe }}</div>
+  <div class="ps-qr-strip__text">
+    <p class="ps-qr-strip__h">Read updates or reply on Fergie's Community Board</p>
+    <p class="ps-qr-strip__p">Scan with your phone camera, or type the address below into any browser.</p>
+    <p class="ps-qr-strip__url">{{ qr_display_url }}</p>
+  </div>
+</div>
+
+<section class="ps-tabs-wrap" id="psTabsWrap" aria-label="Tear-off tabs">
+  <p class="ps-tabs-hint">✂ Cut along dashed lines for tear-off tabs</p>
+  <div class="ps-tabs">
+    {% for _ in range(6) %}
+    <div class="ps-tab">
+      <span class="ps-tab__title">{{ post.title }}</span>
+      <span class="ps-tab__url">{{ short_url }}</span>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<footer class="ps-foot">
+  <span>Posted by {{ post.author_name }} · Town of Fergie Community Board</span>
+  <span>Printed {{ printed_date }}</span>
+</footer>
+{% endblock %}

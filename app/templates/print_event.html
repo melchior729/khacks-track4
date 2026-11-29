@@ -1,0 +1,65 @@
+{% extends "_print_sheet.html" %}
+{% block title %}Event Poster · {{ e.title }} · Fergie{% endblock %}
+{% block sheet %}
+<header class="ps-mast">
+  <span class="ps-mast__brand">Fergie, Ontario · Upcoming Event</span>
+  <span class="ps-mast__meta">{% if e.is_free %}Free Admission{% else %}{{ e.type|default('Community Event')|replace('_', ' ')|titlecase }}{% endif %}</span>
+</header>
+
+<div class="ps-flyer-top">
+  <span class="ps-pill">{{ e.type|default('Event')|replace('_', ' ')|titlecase }}</span>
+  {% if e.is_free %}<span class="ps-pill ps-pill--solid">Free</span>{% endif %}
+</div>
+
+<h1 class="ps-title">{{ e.title }}</h1>
+
+<div class="ps-event-band">
+  <div>
+    <p class="ps-event-band__k">When</p>
+    <p class="ps-event-band__v">
+      {{ e.starts_dt.strftime('%A, %B %d, %Y') }}<br>
+      {{ e.starts_dt.strftime('%I:%M %p').lstrip('0') }}{% if e.ends_dt %} – {{ e.ends_dt.strftime('%I:%M %p').lstrip('0') }}{% endif %}
+    </p>
+  </div>
+  <div>
+    <p class="ps-event-band__k">Where</p>
+    <p class="ps-event-band__v">
+      {%- if e.venue_name %}{{ e.venue_name }}{% if e.location_text %}<br>{{ e.location_text }}{% endif %}
+      {%- elif e.location_text %}{{ e.location_text }}
+      {%- else %}Fergie, Ontario{% endif -%}
+    </p>
+  </div>
+  {% if e.organizer_name %}
+  <div>
+    <p class="ps-event-band__k">Hosted By</p>
+    <p class="ps-event-band__v">{{ e.organizer_name|replace('-', ' ')|replace('_', ' ')|titlecase }}</p>
+  </div>
+  {% endif %}
+  <div>
+    <p class="ps-event-band__k">Admission</p>
+    <p class="ps-event-band__v">
+      {%- if e.is_free %}Free
+      {%- elif e.tickets %}{% for t in e.tickets %}{{ t.name }}: {% if t.price == 0 %}Free{% else %}${{ t.price }} {{ t.currency }}{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}
+      {%- else %}See event page{% endif -%}
+    </p>
+  </div>
+</div>
+
+{% if e.description %}
+<p class="ps-event-desc">{{ e.description }}</p>
+{% endif %}
+
+<div class="ps-qr-strip">
+  <div class="ps-qr-strip__svg">{{ qr_svg|safe }}</div>
+  <div class="ps-qr-strip__text">
+    <p class="ps-qr-strip__h">Scan for full details, directions &amp; updates</p>
+    <p class="ps-qr-strip__p">Always up to date on Fergie's events calendar. No account needed.</p>
+    <p class="ps-qr-strip__url">{{ qr_display_url }}</p>
+  </div>
+</div>
+
+<footer class="ps-foot">
+  <span>Town of Fergie, Ontario · Community Calendar</span>
+  <span>Printed {{ printed_date }}</span>
+</footer>
+{% endblock %}

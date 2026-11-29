@@ -49,6 +49,8 @@
       {% endif %}
       <li hidden data-share-item><button type="button" data-share data-share-title="{{ b.name|titlecase }}">
         <span class="biz-actions__ring"><svg class="biz-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8 15.8 6.2M8.2 13.2l7.6 4.6"/></svg></span><span data-share-label>Share</span></button></li>
+      <li><a href="/business/{{ b.id }}/poster" title="Printable shop-window QR sign">
+        <span class="biz-actions__ring"><svg class="biz-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM17 17h4v4h-4zM14 20h1"/></svg></span>QR Sign</a></li>
     </ul>
   </header>
 
@@ -250,7 +252,7 @@
         <li class="biz-comment">
           <span class="biz-comment__avatar" aria-hidden="true">{{ s.initial }}</span>
           <div class="biz-comment__body">
-            <p class="biz-comment__meta"><strong class="biz-comment__author">{{ s.author_line }}</strong> <time datetime="{{ s.created }}">{{ s.created|nicedate }}</time>{% if is_admin %} · <form method="post" action="/business/{{ b.id }}/comments/remove" class="admin-remove-form"><input type="hidden" name="key" value="{{ s.key }}"><button type="submit" class="admin-remove" data-confirm="Do you want to remove this comment?">Remove</button></form>{% endif %}</p>
+            <div class="biz-comment__meta"><strong class="biz-comment__author">{{ s.author_line }}</strong> <time datetime="{{ s.created }}">{{ s.created|nicedate }}</time>{% if is_admin %} · <form method="post" action="/business/{{ b.id }}/comments/remove" class="admin-remove-form"><input type="hidden" name="key" value="{{ s.key }}"><button type="submit" class="admin-remove" data-confirm="Do you want to remove this comment?">Remove</button></form>{% endif %}</div>
             <p class="biz-comment__text">{{ s.text }}</p>
             {% set oreplies = b.comment_replies.get(s.key) or [] %}
             {% for rep in oreplies %}
@@ -364,8 +366,7 @@
     <div class="portal-card plus-card{{ ' plus-card--offer' if not p.state }}" id="plus">
       {% if p.state == 'active' %}
       <h2 class="biz-title-row">You're on Fergie Plus <span class="badge badge--approved">Active</span></h2>
-      <p>Since {{ p.latest.started_on|nicedate }} · ${{ p.price }} a month · Owed so far: <strong>${{ p.owed }}</strong></p>
-      <p class="muted">No card is charged. Fergie keeps track of what's owed.</p>
+      <p>Since {{ p.latest.started_on|nicedate }} · ${{ p.price }} a month</p>
       <div class="plus-card__actions">
         <a class="btn" href="/dashboard/owner/{{ b.id }}">See Your Full Traffic</a>
         <form method="post" action="/business/{{ b.id }}/plus/cancel" data-swap="#plus">
@@ -408,7 +409,7 @@
     <div class="biz-grid2">
       <div class="portal-card claim-zone">
         <h2 id="manage-h" class="biz-title-row">Business Details <span class="badge badge--approved">{{ 'Admin' if is_admin and not b.viewer_is_verified_owner else 'Verified owner' }}</span></h2>
-        <p class="muted biz-edit-note">Saved live as {{ 'an admin' if is_admin and not b.viewer_is_verified_owner else 'verified owner' }}. <a href="/dashboard/owner/{{ b.id }}">See Your Page's Traffic</a></p>
+        <p class="muted biz-edit-note">Saved live as {{ 'an admin' if is_admin and not b.viewer_is_verified_owner else 'verified owner' }}. <a href="/dashboard/owner/{{ b.id }}">See Your Page's Traffic</a> · <a href="/business/{{ b.id }}/poster">Print Window QR Sign</a></p>
         <form method="post" action="/edit/{{ b.id }}" class="edit-form">
           <label for="ef-desc">Description</label>
           <textarea id="ef-desc" name="field_description" rows="3">{{ b.description or '' }}</textarea>

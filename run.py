@@ -14,5 +14,6 @@ from app.app import app  # noqa: E402
 
 
 if __name__ == "__main__":
-    port = int(os.environ.get("FERGIE_PORT") or 8787)
-    app.run(host="127.0.0.1", port=port, debug=False)
+    host = os.environ.get("FERGIE_HOST") or "127.0.0.1"
+    port = int(os.environ.get("FERGIE_PORT") or os.environ.get("PORT") or 8787)
+    app.run(host=host, port=port, debug=False)

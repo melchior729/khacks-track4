@@ -6,17 +6,43 @@
 <script src="/static/js/ask.js" defer></script>
 {% endblock %}
 {% block content %}
-<div class="chat" data-chat>
+{%- set active_suggestions = active_owner_biz.suggestions if (owner_mode and active_owner_biz) else suggestions -%}
+<div class="chat" data-chat data-owner-mode="{{ '1' if owner_mode else '' }}" data-owner-biz="{{ active_owner_biz.id if active_owner_biz else '' }}">
   <div class="chat__head">
     <h1 class="page-heading">Ask Fergie</h1>
-    <button class="chat__new" type="button" data-chat-new hidden>New Chat</button>
+    <div class="chat__head-tools">
+      {% if owner_ai_businesses %}
+      <div class="chat__mode" role="group" aria-label="Assistant mode" data-mode-toggle>
+        <button type="button" class="chat__mode-btn" data-mode-btn="public" aria-pressed="{{ 'false' if owner_mode else 'true' }}">Public</button>
+        <button type="button" class="chat__mode-btn" data-mode-btn="owner" aria-pressed="{{ 'true' if owner_mode else 'false' }}">My Business</button>
+      </div>
+      {% if owner_ai_businesses|length > 1 %}
+      <select class="chat__biz-select" aria-label="Choose business" data-owner-select{% if not owner_mode %} hidden{% endif %}>
+        {% for ob in owner_ai_businesses %}
+        <option value="{{ ob.id }}"{% if active_owner_biz and ob.id == active_owner_biz.id %} selected{% endif %}>{{ ob.name }}</option>
+        {% endfor %}
+      </select>
+      {% endif %}
+      {% endif %}
+      <button class="chat__new" type="button" data-chat-new>New Chat</button>
+    </div>
   </div>
 
   <div class="chat__log" data-chat-log aria-live="polite">
     <div class="chat__empty" data-chat-empty>
-      <p>Ask about businesses, opening hours, events, road closures or the community board. Answers come only from Fergie's own listings, with links to each. No account needed, and your chat stays on this device.</p>
-      <ul class="chat__suggest" aria-label="Example questions">
-        {% for q in suggestions %}
+      <p data-chat-intro>
+        {%- if owner_mode and active_owner_biz -%}
+          {%- if active_owner_biz.plus -%}
+            Ask about <strong>{{ active_owner_biz.name }}</strong>'s traffic, search terms, popular times, or what neighbours are saying on the community board.
+          {%- else -%}
+            Ask about <strong>{{ active_owner_biz.name }}</strong>'s views, leads, listing, or what neighbours are saying on the community board.
+          {%- endif -%}
+        {%- else -%}
+          Ask about businesses, opening hours, events, road closures or the community board. Answers come only from Fergie's own listings, with links to each. No account needed, and your chat stays on this device.
+        {%- endif -%}
+      </p>
+      <ul class="chat__suggest" aria-label="Example questions" data-chat-suggest>
+        {% for q in active_suggestions %}
         <li><a href="/search?q={{ q|urlencode }}" data-chat-ask="{{ q }}">{{ q }}</a></li>
         {% endfor %}
       </ul>
@@ -25,9 +51,13 @@
 
   <form class="chat__composer" action="/search" method="get" data-chat-form>
     <label class="visually-hidden" for="chat-q">Your question</label>
-    <textarea id="chat-q" name="q" rows="1" maxlength="500" placeholder="Ask about Fergie…" required></textarea>
+    <textarea id="chat-q" name="q" rows="1" maxlength="500" placeholder="{{ ('Ask about ' ~ active_owner_biz.name ~ '…') if (owner_mode and active_owner_biz) else 'Ask about Fergie…' }}" required></textarea>
     <button class="btn btn--primary" type="submit">Send</button>
   </form>
-  <p class="chat__fine"><a href="/ai">Connect Your AI</a> · Answers can be wrong. Check the linked page to confirm or <a href="/search" data-chat-manual>search manually</a>.</p>
+  <p class="chat__fine" data-chat-fine-public{% if owner_mode %} hidden{% endif %}><a href="/ai">Connect Your AI</a> · Answers can be wrong. Check the linked page to confirm or <a href="/search" data-chat-manual>search manually</a>.</p>
+  {% if owner_ai_businesses and active_owner_biz %}
+  <p class="chat__fine" data-chat-fine-owner{% if not owner_mode %} hidden{% endif %}><a href="/dashboard/owner/{{ active_owner_biz.id }}" data-owner-dash-link>Traffic Dashboard</a> · Uses your business's aggregated traffic and public town data only. Never names individual visitors.</p>
+  <script type="application/json" id="chat-owner-config">{{ {"businesses": owner_ai_businesses, "publicSuggestions": suggestions}|tojson }}</script>
+  {% endif %}
 </div>
 {% endblock %}
