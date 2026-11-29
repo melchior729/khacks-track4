@@ -165,6 +165,12 @@ class Town:
         self.business_updates: list[dict] = _load_json("business_updates.json")
         self.shoutouts: list[dict] = _load_json("shoutouts.json")
         self.review_queue_seed: list[dict] = _load_json("review_queue.json")
+        news_raw = _load_json("news.json")
+        self.news_outlets: dict[str, dict] = {
+            o["id"]: o for o in news_raw.get("outlets") or []
+        }
+        self.news_stories: list[dict] = list(news_raw.get("stories") or [])
+        self.groups: list[dict] = _load_json("groups.json")
         self.overlay_cache: dict[str, dict] = {}
 
         with open(os.path.join(SEED_DIR, "town.json"), "r", encoding="utf-8") as fh:

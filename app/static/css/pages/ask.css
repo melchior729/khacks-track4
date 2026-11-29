@@ -100,3 +100,6 @@ button.chat__new[hidden] { display: none; }  /* the global button rule would ove
   .chat { min-height: calc(100vh - 170px); }
   .chat__bubble { max-width: 92%; }
 }
+
+/* room between the chat and the composer/fine print */
+.chat__composer { margin-top: 20px; }

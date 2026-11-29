@@ -85,7 +85,14 @@ def ask_fergie(public_slice: Any, question: Any, history: Any = None) -> dict[st
         raise ValueError(f"Please keep questions under {MAX_QUESTION_LEN} characters.")
 
     global _model_down_until
+    claude_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
     key = os.environ.get("SPUR_API_KEY", "").strip()
+    if claude_key and time.monotonic() >= _model_down_until:
+        try:
+            return _ask_claude(public_slice, question, _clean_history(history))
+        except Exception:  # any API or network failure: fall back, never dead-end
+            _model_down_until = time.monotonic() + COOLDOWN_SECONDS
+            return _search_fallback(public_slice, question, ai_down=True)
     if not key:
         return _search_fallback(public_slice, question)
     if time.monotonic() < _model_down_until:
@@ -171,6 +178,52 @@ def _ask_model(public_slice: Any, question: str, history: list[dict[str, str]], 
                 result = {"error": str(exc)}
             messages.append({"role": "tool", "tool_call_id": call.get("id") or "call",
                              "content": json.dumps(result, ensure_ascii=False)[:MAX_TOOL_CHARS]})
+    raise ValueError("too many tool rounds")
+
+
+CLAUDE_MODEL = "claude-haiku-5-5"
+
+
+def _ask_claude(public_slice: Any, question: str, history: list[dict[str, str]]) -> dict[str, Any]:
+    """The same read-only tool loop on Claude (Anthropic SDK; key from ANTHROPIC_API_KEY)."""
+    import anthropic
+
+    client = anthropic.Anthropic(timeout=TIMEOUT_SECONDS, max_retries=1)
+    tools = [{"name": t["name"], "description": t["description"], "input_schema": t["inputSchema"]}
+             for t in public_slice.TOOLS_SPEC]
+    messages: list[dict[str, Any]] = [*history, {"role": "user", "content": question}]
+    seen: list[dict[str, str]] = []
+    deadline = time.monotonic() + TOTAL_SECONDS
+    for _ in range(MAX_TOOL_ROUNDS + 1):
+        if deadline - time.monotonic() < 2:
+            raise TimeoutError("out of time")
+        response = client.messages.create(
+            model=os.environ.get("ANTHROPIC_MODEL") or CLAUDE_MODEL, max_tokens=4000,
+            system=SYSTEM_PROMPT, tools=tools, messages=messages,
+            output_config={"effort": "low"},
+        )
+        if response.stop_reason == "refusal":
+            raise ValueError("declined")
+        if response.stop_reason != "tool_use":
+            answer = "".join(b.text for b in response.content if b.type == "text").strip()
+            if not answer:
+                raise ValueError("empty answer")
+            return {"answer": answer, "answer_html": render_answer(answer, seen),
+                    "sources": _cited(answer, seen), "mode": "ai"}
+        messages.append({"role": "assistant", "content": response.content})
+        results = []
+        for block in response.content:
+            if block.type != "tool_use":
+                continue
+            try:
+                result = public_slice.call_tool(block.name, block.input if isinstance(block.input, dict) else {})
+                _collect_links(result, seen)
+                results.append({"type": "tool_result", "tool_use_id": block.id,
+                                "content": json.dumps(result, ensure_ascii=False)[:MAX_TOOL_CHARS]})
+            except (ValueError, TypeError) as exc:
+                results.append({"type": "tool_result", "tool_use_id": block.id,
+                                "content": str(exc), "is_error": True})
+        messages.append({"role": "user", "content": results})
     raise ValueError("too many tool rounds")
 
 
