@@ -26,11 +26,11 @@ The three of us work together at Eclipse Automation (Daniel as a senior, Abhay a
 
 Fergie, Ontario's own front door on the internet. Anyone, with no account, can find a local business and how to reach it, see what's on, read town notices and the community board, or ask a question in plain words, on the site or from their own AI assistant. Residents post and claim their business, verified owners update their own listing live and see honest group-level analytics, and an admin reviews everything else.
 
-**Live URL:** TBD <!-- TODO BEFORE SUBMIT: replace with the live Render URL -->
+**Live URL:** https://fergie-portal-y9pg.onrender.com
 
 **Demo video:** TBD <!-- TODO BEFORE SUBMIT: replace with the video link -->
 
-**Public repo:** https://github.com/melchior729/khacks-track4 <!-- TODO BEFORE SUBMIT: confirm this is the final public repo URL -->
+**Public repo:** https://github.com/melchior729/khacks-track4
 
 **Code:**
 - [app/app.py](../app/app.py): routes, sessions, roles, review queue, reporting
