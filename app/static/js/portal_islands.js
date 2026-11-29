@@ -128,6 +128,9 @@
         localStorage.setItem(CONSENT_LS, accepted ? "granted" : "denied");
       } catch (e) { /* ignore */ }
       banner.remove();
+      // Saying yes counts the page they're on, so a first scan of a QR code
+      // isn't lost to the banner. Nothing is sent before the yes.
+      if (accepted) pageViewBeacon();
       // Server records the decision + sets the canonical cookie (6-month max).
       try {
         fetch("/api/consent", {
