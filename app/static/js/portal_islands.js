@@ -98,7 +98,7 @@
     banner.setAttribute("aria-label", "Cookie consent");
     banner.innerHTML =
       '<p class="consent-banner__text">' +
-      "We count what the town looks for — searches, page views, contact clicks — " +
+      "We count what the town looks for (searches, page views, contact clicks) " +
       "to make this portal better and to give businesses honest group numbers. " +
       "No ads, no profiles, and <a href=\"/privacy\">what we log is written down here</a>." +
       "</p>" +

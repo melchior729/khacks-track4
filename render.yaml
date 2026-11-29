@@ -1,0 +1,26 @@
+# Render Blueprint for the Fergie portal (one Python web service).
+#
+# One gunicorn worker on purpose: the town cache is held in memory and the
+# runtime data lives in a single SQLite file, so a second worker process
+# would hold a stale copy and the two would drift apart. Threads give the
+# concurrency instead. This matches the Procfile.
+#
+# The SQLite runtime DB is not persistent here. It starts fresh from
+# data/seed on every deploy and restart on the free plan.
+services:
+  - type: web
+    name: fergie-portal
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app.app:app --workers 1 --threads 4 --bind 0.0.0.0:$PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.1
+      - key: FERGIE_SECRET
+        generateValue: true
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: FERGIE_PUBLIC_URL
+        sync: false

@@ -25,7 +25,7 @@
     <p class="board-hint" id="bp-body-hint">Up to 2,000 characters. Please leave out phone numbers and home addresses.</p>
     <label for="bp-neigh">Neighbourhood <span class="muted">(optional)</span></label>
     <select id="bp-neigh" name="neighbourhood">
-      <option value="">—</option>
+      <option value="">None</option>
       {% for n in ['downtown','mill-flats','north-ward','bardsley-corners','orchard-hill','rural'] %}
       <option value="{{ n }}" {% if form and form.get('neighbourhood') == n %}selected{% endif %}>{{ n|neighbourhood }}</option>
       {% endfor %}

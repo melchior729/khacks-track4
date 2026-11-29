@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ e.title }} · Fergie{% endblock %}
 {% block head_meta %}
-{%- set ev_desc = (e.starts_dt.strftime('%a, %b %d at %I:%M %p') ~ (' · ' ~ e.venue_name if e.venue_name else '') ~ (' — ' ~ e.description if e.description else ''))|truncate(160) -%}
+{%- set ev_desc = (e.starts_dt.strftime('%a, %b %d at %I:%M %p') ~ (' · ' ~ e.venue_name if e.venue_name else '') ~ ('. ' ~ e.description if e.description else ''))|truncate(160) -%}
 <meta name="description" content="{{ ev_desc }}">
 <meta property="og:type" content="website">
 <meta property="og:title" content="{{ e.title }} · Fergie Events">
@@ -20,7 +20,7 @@
   </p>
   <div class="portal-card wo-facts">
     {% if e.location_text or e.venue_name %}
-    <p class="wo-fact"><span class="wo-fact__label">Where</span><span>{% if e.venue_name %}{{ e.venue_name }}{% endif %}{% if e.location_text %}{% if e.venue_name %} — {% endif %}{{ e.location_text }}{% endif %}</span></p>
+    <p class="wo-fact"><span class="wo-fact__label">Where</span><span>{% if e.venue_name %}{{ e.venue_name }}{% endif %}{% if e.location_text %}{% if e.venue_name %}, {% endif %}{{ e.location_text }}{% endif %}</span></p>
     {% endif %}
     {% if e.organizer_name %}<p class="wo-fact"><span class="wo-fact__label">Host</span><span>Organized by {% if e.organizer_is_business and e.organizer.id is defined %}<a href="/business/{{ e.organizer.id }}">{{ e.organizer_name|replace('-', ' ')|replace('_', ' ')|titlecase }}</a>{% else %}{{ e.organizer_name|replace('-', ' ')|replace('_', ' ')|titlecase }}{% endif %}</span></p>{% endif %}
     {% if e.is_free %}

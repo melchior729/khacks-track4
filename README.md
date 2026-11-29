@@ -171,5 +171,5 @@ The event's own terms and the sponsor terms also apply. See [docs/faq.md](docs/f
 ## Status
 - [x] Repo created
 - [x] Pick the problem
-- [x] First working demo (66 tests green, DEMO.md walkthrough)
+- [x] First working demo (66 tests green, see submission/SUBMISSION.md)
 - [ ] Submission (due Sunday, Nov 29, 2026, 3:00 p.m. ET)
