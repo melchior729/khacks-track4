@@ -393,7 +393,7 @@
         <div class="biz-form-row">
           <div>
             <label for="plus-name">Contact Name</label>
-            <input id="plus-name" name="contact_name" value="{{ g.user.display_name }}" required maxlength="80">
+            <input id="plus-name" type="text" name="contact_name" value="{{ g.user.display_name }}" required maxlength="80">
           </div>
           <div>
             <label for="plus-phone">Phone</label>
@@ -420,27 +420,27 @@
           <div class="biz-form-row">
             <div>
               <label for="ef-phone">Phone</label>
-              <input id="ef-phone" name="field_phone" value="{{ b.phone or '' }}" placeholder="+1-519-555-0100">
+              <input id="ef-phone" type="tel" name="field_phone" value="{{ b.phone or '' }}" placeholder="+1-519-555-0100">
             </div>
             <div>
               <label for="ef-street">Street Address</label>
-              <input id="ef-street" name="field_address.street" value="{{ b.address.street if b.address else '' }}" placeholder="142 St. Andrew Street">
+              <input id="ef-street" type="text" name="field_address.street" value="{{ b.address.street if b.address else '' }}" placeholder="142 St. Andrew Street">
             </div>
           </div>
 
           <div class="biz-form-row">
             <div>
               <label for="ef-web">Website</label>
-              <input id="ef-web" name="field_website" value="{{ b.website or '' }}" placeholder="https://example.ca">
+              <input id="ef-web" type="text" name="field_website" value="{{ b.website or '' }}" placeholder="https://example.ca">
             </div>
             <div>
               <label for="ef-book">Booking Link</label>
-              <input id="ef-book" name="field_booking_url" value="{{ b.booking_url or '' }}" placeholder="https://...">
+              <input id="ef-book" type="text" name="field_booking_url" value="{{ b.booking_url or '' }}" placeholder="https://...">
             </div>
           </div>
 
           <label for="ef-hours">Hours Note</label>
-          <input id="ef-hours" name="field_hours_note" value="{{ b.hours_note or '' }}" placeholder="e.g. Open late on hockey nights">
+          <input id="ef-hours" type="text" name="field_hours_note" value="{{ b.hours_note or '' }}" placeholder="e.g. Open late on hockey nights">
 
           <button type="submit">Save Changes</button>
         </form>

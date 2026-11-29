@@ -18,7 +18,7 @@
     </select>
     <p class="board-hint" id="bp-kind-hint">Pick what fits best so neighbours can find it.</p>
     <label for="bp-title">Title</label>
-    <input id="bp-title" name="title" aria-describedby="bp-title-hint" required maxlength="200" value="{{ form.get('title', '') if form else '' }}">
+    <input id="bp-title" type="text" name="title" aria-describedby="bp-title-hint" required maxlength="200" value="{{ form.get('title', '') if form else '' }}">
     <p class="board-hint" id="bp-title-hint">A short, clear headline (up to 200 characters).</p>
     <label for="bp-body">What's going on</label>
     <textarea id="bp-body" aria-describedby="bp-body-hint" name="body" required maxlength="2000" rows="5">{{ form.get('body', '') if form else '' }}</textarea>

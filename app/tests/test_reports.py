@@ -240,3 +240,25 @@ def test_pending_reply_shows_its_words_in_the_queue(runtime_db, resident_client,
         page = admin_client.get(path).get_data(as_text=True)
         assert "Reply: “Words the admin needs to read”" in page, path
         assert f"Reply on “{post['title'][:80]}”" in page.replace("&#39;", "'").replace("&amp;", "&"), path
+
+
+def test_owner_save_message_reads_plainly_and_skips_untouched_fields(runtime_db, owner_client):
+    """The Edit Page form sends every field; only changed ones are saved, and
+    the message names them in words, never as raw field keys."""
+    bid = "bannock-bakehouse"
+    b = runtime_db.get_business(bid)
+    r = owner_client.post(f"/edit/{bid}", data={
+        "new_value_owner_content.text": "Fresh fudge every Saturday.",
+        "field_phone": b["phone"], "field_description": b["description"],
+    }, follow_redirects=True)
+    page = r.get_data(as_text=True)
+    assert "Saved. Live on your page now: From the Owner." in page
+    flash_text = page.split("Saved.")[1].split("<")[0]
+    assert "owner_content" not in flash_text and "with provenance:" not in page
+    rows = runtime_db.overlay_for(bid)
+    assert "owner_content.text" in rows and "phone" not in rows and "description" not in rows
+
+
+def test_post_title_box_is_styled_like_the_others(resident_client):
+    page = resident_client.get("/board/post").get_data(as_text=True)
+    assert 'id="bp-title" type="text"' in page

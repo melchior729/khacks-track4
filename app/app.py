@@ -2149,6 +2149,16 @@ def _apply_edit_fields(business_id: str, fields: dict, user_id: str, source: str
     return town.apply_verified_owner_edit(business_id, user_id, allowed, source=source)
 
 
+_SAVED_NAMES = {"owner_content.text": "From the Owner", "address.street": "Street Address",
+                "hours_note": "Hours Note", "booking_url": "Booking Link"}
+
+
+def _dotted_get(obj, dotted: str):
+    for part in dotted.split("."):
+        obj = obj.get(part) if isinstance(obj, dict) else None
+    return obj
+
+
 @app.post("/edit/<business_id>")
 @require_role(
     ["resident", "business_owner", "admin"],
@@ -2192,14 +2202,17 @@ def edit_business(business_id: str):
     # recognises legacy seed business_roles; still own-business only).
     if is_owner:
         # C3: a verified owner's edits to their own business go LIVE now.
+        # The Edit Page form sends every field; only the ones that changed
+        # are written, so untouched facts keep their original source.
+        fields = {f: v for f, v in fields.items() if str(v).strip() != str(_dotted_get(business, f) or "").strip()}
+        if not fields:
+            flash("Nothing changed.", "ok")
+            return redirect(url_for("business_detail", business_id=business_id))
         written = _apply_edit_fields(business_id, fields, g.user["id"],
                                      source=None if _is_verified_owner(business_id) else "Fergie admin")
         log_activity_now(event_type="business_edit_live", business_id=business_id)
-        flash(
-            "Saved live. Your edit is on the page with provenance: "
-            + ", ".join(w["field"] for w in written),
-            "ok",
-        )
+        names = [_SAVED_NAMES.get(w["field"]) or edit_field(w["field"]) for w in written]
+        flash("Saved. Live on your page now: " + ", ".join(names) + ".", "ok")
         return redirect(url_for("business_detail", business_id=business_id))
 
     # Everyone else: queue a suggestion for an admin to review.
