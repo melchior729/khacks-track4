@@ -32,6 +32,8 @@ Fergie, Ontario's own front door on the internet. Anyone, with no account, can f
 
 **Public repo:** https://github.com/melchior729/khacks-track4
 
+**Pitch deck:** [Google Drive](https://drive.google.com/file/d/1JO1PuhsPKmM0sm-Mvf9m1EsouuTAnduS/view) (also in this folder as [Fergie_Pitch_Deck.pdf](Fergie_Pitch_Deck.pdf))
+
 **Code:**
 - [app/app.py](../app/app.py): routes, sessions, roles, review queue, reporting
 - [app/db.py](../app/db.py): SQLite store, seed loading, provenance and overlay tables
