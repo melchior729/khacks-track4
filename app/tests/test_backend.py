@@ -8,7 +8,7 @@ import pytest
 
 import app.app as app_mod
 import app.db as db_mod
-from app.analytics import business_insights, pick_range
+from app.analytics import MIN_SEARCH_PEOPLE, business_insights, pick_range
 from app.public_slice import PublicSlice
 from app.tests.conftest import sign_in
 
@@ -200,7 +200,32 @@ def test_insights_count_only_visitors_who_accepted_cookies(runtime_db):
     accepted = sum(1 for r in rows if r["consent"] == "accepted")
     assert 0 < i["views"] == accepted < len(rows)
     assert sum(b["views"] for b in i["series"]["buckets"]) == i["views"]
-    assert all(s["count"] >= 2 and s["total"] >= s["count"] for s in i["searches"])
+    assert all(s["count"] >= MIN_SEARCH_PEOPLE and s["total"] >= s["count"] for s in i["searches"])
+
+
+def test_search_terms_need_three_different_people(monkeypatch):
+    import app.analytics as an
+
+    d = date(2026, 11, 1)
+    led = [(d, "butter tarts", "v1"), (d, "butter tarts", "v1"),  # one person, two sessions
+           (d, "butter tarts", "v2"),
+           (d, "sourdough", "v1"), (d, "sourdough", "v2"), (d, "sourdough", "v3")]
+    searches = led + [(d, "sourdough", "v4"), (d, "butter tarts", "v9")]
+    fake = {"led_to": {"b1": led}, "searches": searches, "by_business": {}, "first": d, "last": d}
+    monkeypatch.setattr(an, "_seed", lambda: fake)
+    rows = an._searches("b1", d, d)
+    assert MIN_SEARCH_PEOPLE == 3
+    assert [r["term"] for r in rows] == ["sourdough"], "two people never show a term"
+    assert rows[0]["count"] == 3 and rows[0]["total"] == 4 and rows[0]["share"] == 75
+
+
+def test_seed_counts_people_not_sessions():
+    import app.analytics as an
+
+    seed = an._seed()
+    for entries in seed["led_to"].values():
+        assert all(isinstance(who, str) and who for _, _, who in entries)
+    assert any(who.startswith("v_") for _, _, who in seed["searches"])
 
 
 def test_pick_range_presets_custom_and_fallback():

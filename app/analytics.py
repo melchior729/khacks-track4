@@ -7,7 +7,7 @@ Two sources, read the same way:
 Only visits from people who accepted cookies count. The site logs nothing
 else (/api/activity checks consent), so the seed is held to the same rule.
 Owners see counts only, never who anyone was:
-  - a search term shows only once at least two separate visits used it
+  - a search term shows only once at least three different people used it
   - a Fergie neighbourhood shows only once three or more different
     signed-in residents visited from it
   - a lead rate shows only once at least ten visits are behind it
@@ -28,7 +28,7 @@ from app.db import SEED_DIR, today_local
 RANGES = {"7": 7, "30": 30, "90": 90}  # the preset ranges, in days
 DEFAULT_RANGE = "90"
 MAX_DAYS = 366
-MIN_SEARCH_VISITS = 2  # a search term needs this many visits before it shows
+MIN_SEARCH_PEOPLE = 3  # a search term needs this many different people before it shows
 MIN_NEIGHBOURS = 3  # a neighbourhood needs this many different residents before it shows
 MIN_RATE_VISITS = 10  # a lead rate needs this many visits behind it
 MIN_PEERS = 5  # a "similar businesses" figure needs this many of them
@@ -105,13 +105,13 @@ def _seed() -> dict:
                    "referrer": r.get("referrer") or None, "device": r.get("device") or None,
                    "region": r.get("visitor_region") or None,
                    "query": (r.get("query") or "").strip().lower(), "business_id": r.get("business_id") or None,
-                   "user_id": r.get("user_id") or None}
+                   "user_id": r.get("user_id") or None, "visitor": r.get("visitor_id") or None}
             if row["business_id"]:
                 by_business[row["business_id"]].append(row)
             if row["sid"]:
                 sessions[row["sid"]].append(row)
             if row["event"] == "search" and row["query"] and row["sid"]:
-                searches.append((day, row["query"], row["sid"]))
+                searches.append((day, row["query"], row["visitor"] or row["sid"]))
 
     # A search followed by a visit to a business page in the same session:
     # that search led there.
@@ -123,7 +123,7 @@ def _seed() -> dict:
             if x["event"] == "search" and x["query"]:
                 query = x["query"]
             elif x["event"] == "page_view" and x["business_id"] and query:
-                led_to[x["business_id"]].append((x["day"], query, sid))
+                led_to[x["business_id"]].append((x["day"], query, x["visitor"] or sid))
     return {"by_business": dict(by_business), "led_to": dict(led_to), "searches": searches,
             "first": first, "last": last}
 
@@ -306,18 +306,19 @@ def _popular_times(views: list[dict]) -> dict:
 
 
 def _searches(business_id: str, start: date, end: date) -> list[dict]:
-    """Searches on Fergie that led to this page, with how many times the
-    whole town searched the same thing."""
+    """Searches on Fergie that led to this page, with how many different
+    people in town searched the same thing. A term shows only once
+    MIN_SEARCH_PEOPLE different people used it."""
     seed = _seed()
     led: dict[str, set] = defaultdict(set)
-    for day, query, sid in seed["led_to"].get(business_id, []):
+    for day, query, who in seed["led_to"].get(business_id, []):
         if start <= day <= end:
-            led[query].add(sid)
-    terms = {q for q, s in led.items() if len(s) >= MIN_SEARCH_VISITS}
+            led[query].add(who)
+    terms = {q for q, s in led.items() if len(s) >= MIN_SEARCH_PEOPLE}
     town_wide: dict[str, set] = defaultdict(set)
-    for day, query, sid in seed["searches"]:
+    for day, query, who in seed["searches"]:
         if query in terms and start <= day <= end:
-            town_wide[query].add(sid)
+            town_wide[query].add(who)
     rows = [{"term": q, "count": len(led[q]), "total": max(len(town_wide[q]), len(led[q]))} for q in terms]
     for r in rows:
         r["share"] = round(100 * r["count"] / r["total"]) if r["total"] else 0

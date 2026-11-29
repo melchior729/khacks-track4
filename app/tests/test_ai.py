@@ -54,6 +54,7 @@ def test_mcp_get_is_not_a_stream(anon_client):
 @pytest.fixture()
 def no_ai(monkeypatch):
     monkeypatch.delenv("SPUR_API_KEY", raising=False)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     app_mod._ASK_HITS.clear()
     yield
     app_mod._ASK_HITS.clear()
@@ -107,6 +108,7 @@ def test_model_failure_falls_back_fast_and_honestly(runtime_db, monkeypatch):
         calls.append(1)
         raise urllib.error.URLError("timed out")
 
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.setenv("SPUR_API_KEY", "test-key")
     monkeypatch.setattr(af, "_post_json", stalled)
     monkeypatch.setattr(af, "_model_down_until", 0.0)
@@ -118,3 +120,70 @@ def test_model_failure_falls_back_fast_and_honestly(runtime_db, monkeypatch):
     second = af.ask_fergie(slice_, "Is there a plumber?")
     assert second["mode"] == "search" and len(calls) == tried, "cooldown skips the model"
     assert af._model_down_until > _time.monotonic()
+
+
+def _fixed_now(monkeypatch):
+    """Pin Fergie's clock to Sunday 2026-11-29, 4:30 am."""
+    from datetime import datetime
+
+    import app.ask_fergie as af
+    from app.db import TZ
+
+    monkeypatch.setattr(af, "now_tz", lambda: datetime(2026, 11, 29, 4, 30, tzinfo=TZ))
+
+
+def test_prompt_tells_the_model_today_on_the_spur_path(runtime_db, monkeypatch):
+    import app.ask_fergie as af
+    from app.public_slice import PublicSlice
+
+    sent = []
+
+    def fake_post(url, key, payload, timeout=0):
+        sent.append(payload["messages"][0]["content"])
+        return {"choices": [{"message": {"content": "Open Sunday."}}]}
+
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setenv("SPUR_API_KEY", "test-key")
+    monkeypatch.setattr(af, "_post_json", fake_post)
+    monkeypatch.setattr(af, "_model_down_until", 0.0)
+    _fixed_now(monkeypatch)
+    assert af.ask_fergie(PublicSlice(runtime_db), "Who sells butter tarts?")["mode"] == "ai"
+    assert sent and af.SYSTEM_PROMPT in sent[0]
+    assert "Right now in Fergie it is Sunday, November 29, 2026, 4:30 am." in sent[0]
+
+
+def test_prompt_tells_the_model_today_on_the_claude_path(runtime_db, monkeypatch):
+    import sys
+    import types
+
+    import app.ask_fergie as af
+    from app.public_slice import PublicSlice
+
+    sent = []
+
+    class FakeMessages:
+        def create(self, **kwargs):
+            sent.append(kwargs["system"])
+            block = types.SimpleNamespace(type="text", text="Open Sunday.")
+            return types.SimpleNamespace(stop_reason="end_turn", content=[block])
+
+    fake_sdk = types.SimpleNamespace(
+        Anthropic=lambda **kw: types.SimpleNamespace(messages=FakeMessages()))
+    monkeypatch.setitem(sys.modules, "anthropic", fake_sdk)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setattr(af, "_model_down_until", 0.0)
+    _fixed_now(monkeypatch)
+    assert af.ask_fergie(PublicSlice(runtime_db), "Who sells butter tarts?")["mode"] == "ai"
+    assert sent and "Right now in Fergie it is Sunday, November 29, 2026, 4:30 am." in sent[0]
+
+
+def test_now_line_has_no_padding_and_names_the_weekday(monkeypatch):
+    from datetime import datetime
+
+    import app.ask_fergie as af
+    from app.db import TZ
+
+    monkeypatch.setattr(af, "now_tz", lambda: datetime(2026, 12, 5, 15, 7, tzinfo=TZ))
+    assert af._now_line() == "Right now in Fergie it is Saturday, December 5, 2026, 3:07 pm."
+    monkeypatch.setattr(af, "now_tz", lambda: datetime(2026, 12, 6, 0, 5, tzinfo=TZ))
+    assert "Sunday, December 6, 2026, 12:05 am" in af._now_line()

@@ -19,6 +19,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+from app.db import now_tz
+
 DEFAULT_BASE_URL = "https://ai.spuric.com/v1"
 DEFAULT_MODEL = "spur-glm-air"  # fast + reliable tool calls; spur-glm-5-3 reasons for 30s+
 BACKUP_MODEL = "spur-mimo-pro"  # as accurate, tried for a step when the main model stalls
@@ -130,6 +132,17 @@ def _post_json(url: str, key: str, payload: dict[str, Any], timeout: float = TIM
         return json.loads(resp.read().decode("utf-8", errors="replace"))
 
 
+def _now_line() -> str:
+    """The current Fergie date and time as one sentence, so the model knows today's weekday."""
+    now = now_tz()
+    clock = f"{now.hour % 12 or 12}:{now.minute:02d} {'am' if now.hour < 12 else 'pm'}"
+    return f"Right now in Fergie it is {now.strftime('%A, %B')} {now.day}, {now.year}, {clock}."
+
+
+def _with_now(prompt: str) -> str:
+    return f"{prompt}\n{_now_line()}"
+
+
 def _ask_model(public_slice: Any, question: str, history: list[dict[str, str]], key: str) -> dict[str, Any]:
     base = (os.environ.get("SPUR_BASE_URL") or DEFAULT_BASE_URL).strip().rstrip("/")
     models = [(os.environ.get("SPUR_MODEL") or DEFAULT_MODEL).strip(),
@@ -137,7 +150,7 @@ def _ask_model(public_slice: Any, question: str, history: list[dict[str, str]], 
     tools = [{"type": "function", "function": {"name": t["name"], "description": t["description"],
                                                "parameters": t["inputSchema"]}}
              for t in public_slice.TOOLS_SPEC]
-    prompt = getattr(public_slice, "system_prompt", None) or SYSTEM_PROMPT
+    prompt = _with_now(getattr(public_slice, "system_prompt", None) or SYSTEM_PROMPT)
     messages: list[dict[str, Any]] = [{"role": "system", "content": prompt}, *history,
                                       {"role": "user", "content": question}]
     seen: list[dict[str, str]] = []
@@ -193,7 +206,7 @@ def _ask_claude(public_slice: Any, question: str, history: list[dict[str, str]])
     tools = [{"name": t["name"], "description": t["description"], "input_schema": t["inputSchema"]}
              for t in public_slice.TOOLS_SPEC]
     messages: list[dict[str, Any]] = [*history, {"role": "user", "content": question}]
-    prompt = getattr(public_slice, "system_prompt", None) or SYSTEM_PROMPT
+    prompt = _with_now(getattr(public_slice, "system_prompt", None) or SYSTEM_PROMPT)
     seen: list[dict[str, str]] = []
     deadline = time.monotonic() + TOTAL_SECONDS
     for _ in range(MAX_TOOL_ROUNDS + 1):
