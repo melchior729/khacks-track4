@@ -1,19 +1,10 @@
-/* Page-group styles: Use Fergie With Your AI (/ai).
+/* Page-group styles: Connect Your AI (/ai).
    Colours only from theme.css tokens. 1rem = 18px; nothing below 0.89rem (16px). */
-.mcp-page {
-  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  max-width: 46rem;
-}
+.mcp-page { max-width: 46rem; }
 .mcp-page [hidden] { display: none !important; }
 .mcp-page > h1 { margin-top: 0; }
 .mcp-page h2 { margin: 2.4rem 0 0.7rem; }
-.mcp-page section > h3 { margin: 1.4rem 0 0.6rem; }
 .mcp-page p { margin: 0 0 0.9rem; }
-.mcp-page code { font-family: var(--mono); font-size: 0.89rem; }
-.mcp-page :not(pre) > code {
-  padding: 1px 6px; border-radius: 6px; background: var(--surface-2); color: var(--text);
-  overflow-wrap: anywhere;
-}
 
 /* ---------- copy buttons (shown by ai.js) ---------- */
 .mcp-copy {
@@ -21,7 +12,7 @@
   background: var(--surface); border: 1px solid var(--line); color: var(--primary);
   font-size: 0.89rem; font-weight: 700;
 }
-.mcp-copy:hover { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); }
+.mcp-copy:hover,
 .mcp-copy.is-copied, .mcp-copy.is-copied:hover { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); }
 
 /* ---------- server address ---------- */
@@ -29,51 +20,39 @@
   background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
   padding: 16px 18px 18px; margin: 0 0 1.6rem;
 }
-.mcp-address__label { margin: 0 0 8px; font-size: 0.89rem; font-weight: 700; color: var(--text-soft); }
+.mcp-page .mcp-address__label { margin: 0 0 8px; font-size: 0.89rem; font-weight: 700; color: var(--text-soft); }
 .mcp-address__row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
-.mcp-page .mcp-address__url {
+.mcp-address__url {
   flex: 1 1 16rem; min-width: 0; padding: 10px 14px;
   background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
-  font-size: 1.05rem; font-weight: 600; color: var(--text); user-select: all;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 1.05rem; font-weight: 600; color: var(--text);
+  overflow-wrap: anywhere; user-select: all;
 }
 
-/* ---------- app switcher (tabs once ai.js runs; stacked without JS) ---------- */
+/* ---------- assistant switcher (tabs once ai.js runs; stacked without JS) ---------- */
 .mcp-seg {
   display: inline-flex; gap: 3px; padding: 3px; margin: 0 0 1rem; max-width: 100%;
   background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px;
 }
 .mcp-seg button {
-  min-height: 40px; padding: 0 14px; border: 0; border-radius: 8px;
+  min-height: 40px; padding: 4px 14px; border: 0; border-radius: 8px; line-height: 1.2;
   background: transparent; color: var(--text); font-weight: 600; font-size: 1rem;
 }
 .mcp-seg button:hover { background: var(--surface); border: 0; color: var(--primary); }
 .mcp-seg button[aria-selected="true"] { background: var(--surface); color: var(--primary); box-shadow: 0 0 0 1px var(--line); }
 .mcp-panel { margin: 0 0 1.2rem; }
+.mcp-panel > :last-child { margin-bottom: 0; }
 .mcp-panel__title { margin: 1.4rem 0 0.5rem; }
 .mcp-apps.is-tabbed .mcp-panel__title { display: none; }
 .mcp-apps.is-tabbed .mcp-panel { margin: 0; }
-.mcp-panel__where { margin: 0 0 0.7rem; }
-.mcp-steps { margin: 0; padding-left: 1.4rem; }
-.mcp-steps li { margin: 0 0 0.45rem; padding-left: 0.2rem; }
-.mcp-other { margin: 1.2rem 0 0; color: var(--text-soft); }
-
-/* ---------- code blocks ---------- */
-.mcp-code {
-  margin: 0 0 1rem; overflow: hidden;
-  background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
-}
-.mcp-code__bar {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  min-height: 48px; padding: 6px 8px 6px 14px;
-  background: var(--surface-2); border-bottom: 1px solid var(--line);
-}
-.mcp-code__label { font-family: var(--mono); font-size: 0.89rem; font-weight: 600; color: var(--text-soft); overflow-wrap: anywhere; }
-.mcp-code pre { margin: 0; padding: 14px 16px; overflow-x: auto; }
-.mcp-code pre code { font-size: 0.89rem; line-height: 1.6; color: var(--text); }
+.mcp-steps { margin: 0 0 0.9rem; padding-left: 1.4rem; }
+.mcp-steps li { margin: 0 0 0.45rem; padding-left: 0.2rem; line-height: 1.5; }
+.mcp-page .mcp-panel__note { margin-top: 0.8rem; color: var(--text-soft); }
 
 /* ---------- example prompts ---------- */
 .mcp-prompts {
-  list-style: none; margin: 0 0 1rem; padding: 0;
+  list-style: none; margin: 0; padding: 0;
   background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
 }
 .mcp-prompt {
@@ -98,37 +77,10 @@
 .mcp-scope__col--yes .mcp-ic { color: var(--primary); }
 .mcp-scope__col--no .mcp-ic { color: var(--text-soft); }
 .mcp-scope__foot { padding: 14px 20px; background: var(--surface-2); border-top: 1px solid var(--line); }
-.mcp-scope__foot p { margin: 0 0 0.4rem; }
+.mcp-scope__foot p { margin: 0 0 0.4rem; line-height: 1.5; }
 .mcp-scope__foot p:last-child { margin: 0; }
 
-/* ---------- reference (collapsed) ---------- */
-.mcp-more { margin-top: 2.4rem; }
-.mcp-details { margin: 0 0 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
-.mcp-details > summary {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  min-height: 56px; padding: 0 20px; list-style: none; cursor: pointer;
-  font-size: 1.1rem; font-weight: 700; color: var(--text);
-}
-.mcp-details > summary::-webkit-details-marker { display: none; }
-.mcp-details > summary::after {
-  content: ""; flex: none; width: 9px; height: 9px; margin: -4px 4px 0 0;
-  border-right: 2px solid var(--text-soft); border-bottom: 2px solid var(--text-soft);
-  transform: rotate(45deg); transition: transform 120ms ease;
-}
-.mcp-details[open] > summary::after { transform: rotate(-135deg); margin-top: 4px; }
-.mcp-details > summary:hover { color: var(--primary); }
-.mcp-details > summary:focus-visible { border-radius: 14px; }
-.mcp-details__body { padding: 16px 20px 18px; border-top: 1px solid var(--line-soft); }
-.mcp-details__body > :last-child { margin-bottom: 0; }
-.mcp-tools { margin: 0; }
-.mcp-tool { padding: 14px 0; border-top: 1px solid var(--line-soft); }
-.mcp-tool:first-child { padding-top: 0; border-top: 0; }
-.mcp-tool:last-child { padding-bottom: 0; }
-.mcp-tool dt code { font-weight: 700; color: var(--primary); }
-.mcp-tool dd { margin: 4px 0 0; line-height: 1.5; }
-.mcp-tool__params { color: var(--text-soft); }
-
-.mcp-closing { margin: 2rem 0 0; padding-top: 1.2rem; border-top: 1px solid var(--line); }
+.mcp-closing { margin: 2.4rem 0 0; padding-top: 1.2rem; border-top: 1px solid var(--line); }
 
 /* ---------- phones ---------- */
 @media (max-width: 44rem) {

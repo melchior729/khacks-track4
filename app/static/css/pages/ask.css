@@ -1,0 +1,101 @@
+/* Ask Fergie (/ask): a chat page in the familiar assistant layout. Your
+   messages sit right in a soft bubble; Fergie's answers read as plain text on
+   the page; the question box stays pinned to the bottom of the screen. */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.chat {
+  max-width: 46rem;
+  margin: 0 auto;
+  min-height: calc(100vh - 230px);
+  display: flex;
+  flex-direction: column;
+}
+
+.chat__head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.chat__head h1 { margin-bottom: 0.4rem; }
+.chat__actions { display: flex; align-items: baseline; gap: 18px; }
+.chat__connect { font-weight: 700; text-decoration: none; }
+.chat__connect:hover { text-decoration: underline; }
+button.chat__new,
+button.chat__new:hover {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-soft);
+  font-weight: 600;
+  text-decoration: underline;
+}
+button.chat__new:hover { color: var(--text); }
+
+.chat__log { flex: 1; padding: 8px 0 24px; }
+
+.chat__empty p { color: var(--text-soft); max-width: 40rem; margin: 0 0 16px; }
+.chat__suggest { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.chat__suggest a,
+.chat__suggest a:visited {
+  display: inline-block;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+.chat__suggest a:hover { border-color: var(--primary); color: var(--primary); }
+
+.chat__msg { margin: 0 0 22px; }
+.chat__msg--user { display: flex; justify-content: flex-end; }
+.chat__bubble {
+  max-width: 85%;
+  padding: 10px 16px;
+  border-radius: 18px 18px 4px 18px;
+  background: var(--surface-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.chat__answer p { margin: 0 0 0.6em; }
+.chat__answer p:last-child { margin-bottom: 0; }
+.chat__answer ul { margin: 0.3em 0 0.6em; padding-left: 1.3em; }
+.chat__answer li { margin: 0.3em 0; }
+.chat__answer a { font-weight: 600; }
+.chat__wait { color: var(--text-soft); }
+.chat__wait::after { content: ""; animation: chat-dots 1.2s steps(4, end) infinite; }
+@keyframes chat-dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+.chat__error { color: var(--text-soft); }
+
+.chat__composer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 12px 0 6px;
+  background: var(--bg);
+}
+.chat__composer textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  max-height: 12rem;
+  padding: 13px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  line-height: 1.4;
+  resize: none;
+}
+.chat__composer textarea::placeholder { color: var(--text-faint); }
+.chat__composer textarea:focus, .chat__composer textarea:focus-visible { outline: none; }
+.chat__composer .btn { min-height: 52px; border-radius: 14px; }
+.chat__composer .btn[disabled] { opacity: 0.6; cursor: wait; }
+.chat__fine { margin: 0 0 4px; color: var(--text-faint); font-size: 0.9rem; text-align: center; }
+
+@media (max-width: 44rem) {
+  .chat { min-height: calc(100vh - 170px); }
+  .chat__bubble { max-width: 92%; }
+}

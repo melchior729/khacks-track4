@@ -247,6 +247,14 @@ h2 { font-family: var(--sans); font-size: clamp(1.4rem, 4vw, 1.7rem); margin: 0 
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
 }
 .btn--explore:hover { background: var(--explore-hover); }
+.btn--ask {
+  height: 44px;
+  background: var(--chip-bg);
+  color: var(--chip-text);
+  border: 1px solid var(--chip-line);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+}
+.btn--ask:hover { background: var(--field-bg); }
 
 .chips { display: flex; gap: 8px; flex-wrap: wrap; margin: 0; padding: 0; list-style: none; }
 .chips a {
@@ -261,7 +269,7 @@ h2 { font-family: var(--sans); font-size: clamp(1.4rem, 4vw, 1.7rem); margin: 0 
   font-weight: 600;
   white-space: nowrap;
 }
-.explore { margin-top: 30px; display: flex; }
+.explore { margin-top: 30px; display: flex; gap: 10px; flex-wrap: wrap; }
 
 /* ---- Sections ---- */
 .band { padding: 56px 0; }
@@ -287,59 +295,6 @@ h2 { font-family: var(--sans); font-size: clamp(1.4rem, 4vw, 1.7rem); margin: 0 
 .month__main { font: 600 1.05rem/1.35 var(--sans); margin: 2px 0; color: var(--text); text-decoration: none; }
 .month__also { color: var(--soft); font-size: 0.92rem; line-height: 1.4; text-decoration: none; }
 .month a:hover { text-decoration: underline; }
-
-/* ---- Ask Fergie ---- */
-.ask__lede { margin: 0 0 14px; color: var(--soft); max-width: 40rem; }
-.ask__form { display: flex; gap: 8px; max-width: 44rem; }
-.ask__form input {
-  flex: 1;
-  min-width: 0;
-  height: 48px;
-  font-size: 1rem;
-  padding: 0 16px;
-  border-radius: 10px;
-  border: 1px solid var(--line);
-  background: var(--bg);
-  color: var(--text);
-}
-.ask__form input::placeholder { color: var(--text-faint); }
-.ask__form input:focus, .ask__form input:focus-visible { outline: none; }
-.ask__form button[disabled] { opacity: 0.6; cursor: wait; }
-.ask__examples { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 0; padding: 0; list-style: none; }
-.ask__examples a {
-  display: inline-block;
-  font-size: 0.9rem;
-  font-weight: 600;
-  padding: 6px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--bg);
-  color: var(--text);
-  text-decoration: none;
-  white-space: nowrap;
-}
-.ask__examples a:hover { border-color: var(--primary); color: var(--primary); }
-.ask__thread { max-width: 44rem; }
-.ask__thread:not(:empty) { margin-top: 20px; }
-.ask__turn { padding: 16px 0; border-top: 1px solid var(--line); }
-.ask__q { margin: 0 0 6px; font-weight: 700; }
-.ask__a p { margin: 0 0 0.5em; }
-.ask__a p:last-child { margin-bottom: 0; }
-.ask__a ul { margin: 0.3em 0 0.5em; padding-left: 1.2em; }
-.ask__a li { margin: 0.25em 0; }
-.ask__a a { font-weight: 600; }
-.ask__wait, .ask__error { margin: 0; color: var(--soft); }
-.ask__reset {
-  margin-top: 4px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--soft);
-  font: inherit;
-  font-size: 0.9rem;
-  text-decoration: underline;
-  cursor: pointer;
-}
 
 /* ---- Footer ---- */
 .footer { padding: 28px 0; color: var(--soft); font-size: 1rem; border-top: 1px solid var(--line); }
@@ -376,9 +331,8 @@ h2 { font-family: var(--sans); font-size: clamp(1.4rem, 4vw, 1.7rem); margin: 0 
   .hero .wrap { padding-bottom: 32px; }
   .hero__sub { margin-bottom: 1.2rem; }
   .chips { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px; padding: 0 16px 4px; scrollbar-width: none; }
-  .ask__examples { flex-wrap: nowrap; overflow-x: auto; margin: 12px -16px 0; padding: 0 16px 4px; scrollbar-width: none; }
   .explore { margin-top: 24px; }
-  .btn--explore { width: 100%; }
+  .btn--explore, .btn--ask { flex: 1; }
   .facts { grid-template-columns: 1fr 1fr; }
   .seasons { grid-template-columns: 1fr; }
   .seasons h3:first-child { margin-top: 0; }

@@ -1,16 +1,30 @@
-/* Ask Fergie on the home page: send the question to /api/ask and show the
-   answer in place. Follow-up questions carry the last few turns so "is it
-   open?" knows what "it" is. The server escapes the answer and only keeps
-   links to pages on this site, so its HTML is safe to insert. Without
-   JavaScript the form is a plain /search and the examples are plain links. */
+/* Ask Fergie chat (/ask). Sends each question to /api/ask with the last few
+   turns so follow-ups ("is it open?") make sense, and shows the answer in
+   place. The conversation is kept only in this browser (localStorage): the
+   server answers and forgets. The server escapes answers and only keeps links
+   to pages on this site, so their HTML is safe to insert. Without JavaScript
+   the box is a plain /search and the examples are plain links. */
 (function () {
-  var form = document.querySelector("[data-ask]");
-  if (!form) return;
-  var input = form.querySelector("input");
-  var button = form.querySelector("button");
-  var thread = document.querySelector(".ask__thread");
-  var history = [];
+  var root = document.querySelector("[data-chat]");
+  if (!root) return;
+  var KEY = "fergie.ask.v1";
+  var MAX_SAVED = 40;
+  var log = root.querySelector("[data-chat-log]");
+  var empty = root.querySelector("[data-chat-empty]");
+  var form = root.querySelector("[data-chat-form]");
+  var box = form.querySelector("textarea");
+  var send = form.querySelector("button");
+  var newChat = root.querySelector("[data-chat-new]");
+  var messages = load();
   var busy = false;
+
+  function load() {
+    try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { return []; }
+  }
+
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(messages.slice(-MAX_SAVED))); } catch (e) { /* private mode */ }
+  }
 
   function el(tag, cls, text) {
     var node = document.createElement(tag);
@@ -19,72 +33,114 @@
     return node;
   }
 
-  function resetButton() {
-    var old = thread.querySelector(".ask__reset");
-    if (old) old.remove();
-    if (!history.length) return;
-    var reset = el("button", "ask__reset", "Start Over");
-    reset.type = "button";
-    reset.addEventListener("click", function () {
-      history = [];
-      thread.textContent = "";
-      input.value = "";
-      input.focus();
-    });
-    thread.appendChild(reset);
+  function addUser(text) {
+    var row = el("div", "chat__msg chat__msg--user");
+    row.appendChild(el("div", "chat__bubble", text));
+    log.appendChild(row);
+  }
+
+  function addAnswer(html) {
+    var row = el("div", "chat__msg chat__answer");
+    if (html) row.innerHTML = html;
+    log.appendChild(row);
+    return row;
+  }
+
+  function refresh() {
+    empty.hidden = messages.length > 0;
+    newChat.hidden = messages.length === 0;
+  }
+
+  function scrollDown() {
+    form.scrollIntoView({ block: "end", behavior: "smooth" });
+  }
+
+  function grow() {
+    box.style.height = "auto";
+    box.style.height = Math.min(box.scrollHeight + 2, 216) + "px";
+  }
+
+  function history() {
+    // Plain-text turns for the model; answers from plain search have no text.
+    return messages
+      .filter(function (m) { return m.text; })
+      .slice(-6)
+      .map(function (m) { return { role: m.role, content: m.text }; });
   }
 
   function ask(question) {
     question = (question || "").trim();
     if (!question || busy) return;
     busy = true;
-    button.disabled = true;
-
-    var turn = el("div", "ask__turn");
-    turn.appendChild(el("p", "ask__q", question));
-    var answer = el("div", "ask__a");
-    answer.appendChild(el("p", "ask__wait", "Looking it up…"));
-    turn.appendChild(answer);
-    var reset = thread.querySelector(".ask__reset");
-    thread.insertBefore(turn, reset);
-    turn.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    send.disabled = true;
+    var turns = history();
+    messages.push({ role: "user", text: question });
+    addUser(question);
+    refresh();
+    var answer = addAnswer();
+    answer.appendChild(el("p", "chat__wait", "Looking it up"));
+    box.value = "";
+    grow();
+    scrollDown();
 
     fetch("/api/ask", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question: question, history: history }),
+      body: JSON.stringify({ question: question, history: turns }),
     })
       .then(function (r) { return r.json(); })
       .then(function (res) {
         if (!res.ok) throw new Error(res.error || "Something went wrong.");
         answer.innerHTML = res.data.answer_html;
-        history.push({ role: "user", content: question });
-        if (res.data.answer) history.push({ role: "assistant", content: res.data.answer });
-        history = history.slice(-6);
-        input.value = "";
+        messages.push({ role: "assistant", text: res.data.answer || "", html: res.data.answer_html });
+        save();
       })
       .catch(function (err) {
         answer.textContent = "";
-        answer.appendChild(el("p", "ask__error",
-          err && err.message && err.message !== "Failed to fetch" ? err.message : "Couldn't reach the town right now. Try again."));
+        answer.appendChild(el("p", "chat__error",
+          err && err.message && err.message !== "Failed to fetch" ? err.message : "Couldn't reach Fergie right now. Try again."));
+        messages.pop();  // don't keep a question that got no answer
+        save();
       })
       .then(function () {
         busy = false;
-        button.disabled = false;
-        resetButton();
+        send.disabled = false;
+        refresh();
+        scrollDown();
+        box.focus();
       });
   }
 
+  // Restore the saved conversation.
+  messages.forEach(function (m) {
+    if (m.role === "user") addUser(m.text);
+    else addAnswer(m.html);
+  });
+  refresh();
+  if (messages.length) scrollDown();
+
   form.addEventListener("submit", function (e) {
     e.preventDefault();
-    ask(input.value);
+    ask(box.value);
   });
-
-  document.querySelectorAll("[data-ask-example]").forEach(function (link) {
+  box.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      ask(box.value);
+    }
+  });
+  box.addEventListener("input", grow);
+  root.querySelectorAll("[data-chat-ask]").forEach(function (link) {
     link.addEventListener("click", function (e) {
       e.preventDefault();
-      input.value = link.getAttribute("data-ask-example");
-      ask(input.value);
+      ask(link.getAttribute("data-chat-ask"));
     });
+  });
+  newChat.addEventListener("click", function () {
+    messages = [];
+    save();
+    log.querySelectorAll(".chat__msg").forEach(function (n) { n.remove(); });
+    refresh();
+    box.focus();
   });
 })();

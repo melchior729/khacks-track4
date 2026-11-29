@@ -45,7 +45,8 @@ _STOPWORDS = frozenset(
     "a about an and any anyone anything are at be can could do does for find from get "
     "got has have how i i'm im in is it it's its know me my near need now of on open "
     "or place places please right some something tell the there this to today tonight "
-    "week weekend what what's whats when where which who will with would you your".split()
+    "week weekend what what's whats when where which who will with would you your "
+    "time times hours close closed closes opens opening tomorrow".split()
 )
 
 

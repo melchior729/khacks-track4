@@ -83,3 +83,38 @@ def test_answer_rendering_is_escaped_and_only_links_known_pages():
     assert "evil.example" not in out and ">this<" not in out
     assert "<script>" not in out and "&lt;script&gt;" in out
     assert "<li>" in out and "<strong>fresh</strong>" in out
+
+
+def test_chat_page_and_home_button(anon_client):
+    page = anon_client.get("/ask").get_data(as_text=True)
+    assert "Ask Fergie" in page and "data-chat-form" in page
+    assert 'action="/search"' in page, "without JS the box still searches"
+    assert 'href="/ai"' in page
+    home = anon_client.get("/").get_data(as_text=True)
+    assert 'href="/ask"' in home and "Ask AI" in home
+
+
+def test_model_failure_falls_back_fast_and_honestly(runtime_db, monkeypatch):
+    import time as _time
+    import urllib.error
+
+    import app.ask_fergie as af
+    from app.public_slice import PublicSlice
+
+    calls = []
+
+    def stalled(*a, **k):
+        calls.append(1)
+        raise urllib.error.URLError("timed out")
+
+    monkeypatch.setenv("SPUR_API_KEY", "test-key")
+    monkeypatch.setattr(af, "_post_json", stalled)
+    monkeypatch.setattr(af, "_model_down_until", 0.0)
+    slice_ = PublicSlice(runtime_db)
+    first = af.ask_fergie(slice_, "Who sells butter tarts?")
+    assert first["mode"] == "search" and "isn't answering" in first["answer_html"]
+    assert "bannock-bakehouse" in first["answer_html"]
+    tried = len(calls)
+    second = af.ask_fergie(slice_, "Is there a plumber?")
+    assert second["mode"] == "search" and len(calls) == tried, "cooldown skips the model"
+    assert af._model_down_until > _time.monotonic()

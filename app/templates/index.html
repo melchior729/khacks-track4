@@ -12,7 +12,6 @@
 {% include "_theme_head.html" %}
 <link rel="stylesheet" href="/static/css/landing.css">
 <script src="/static/js/portal_islands.js" defer></script>
-<script src="/static/js/ask.js" defer></script>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
@@ -89,32 +88,12 @@
 
     <div class="explore">
       <a class="btn btn--explore" href="/explore">Explore {{ town_name }} →</a>
+      <a class="btn btn--ask" href="/ask">Ask AI</a>
     </div>
   </div>
 </header>
 
 <main>
-  <section class="band band--alt" id="ask" aria-labelledby="ask-h">
-    <div class="wrap">
-      <div class="calhead">
-        <h2 id="ask-h">Ask {{ town_name }}</h2>
-        <a href="/ai">Use With Your Own AI →</a>
-      </div>
-      <p class="ask__lede">Ask in plain words. Answers come only from this site's listings, events and notices, with links to each.</p>
-      <form class="ask__form" action="/search" method="get" data-ask>
-        <label class="visually-hidden" for="ask-q">Your question</label>
-        <input id="ask-q" type="text" name="q" maxlength="500" autocomplete="off" placeholder="Is the bakery open? Any roads closed?">
-        <button class="btn btn--primary" type="submit">Ask</button>
-      </form>
-      <ul class="ask__examples" aria-label="Example questions">
-        <li><a href="/search?q=open" data-ask-example="What's open right now?">What's Open Right Now?</a></li>
-        <li><a href="/events" data-ask-example="What free events are on this week?">Free Events This Week</a></li>
-        <li><a href="/notices?active=1" data-ask-example="Are any roads closed?">Any Road Closures?</a></li>
-      </ul>
-      <div class="ask__thread" aria-live="polite"></div>
-    </div>
-  </section>
-
   <section class="band" aria-labelledby="about-h">
     <div class="wrap about">
       <div>

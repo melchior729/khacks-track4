@@ -31,7 +31,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from app.ask_fergie import ask_fergie, load_dotenv_if_present
 from app.db import SEED_TODAY, Town, now_iso, today_iso, parse_seed_ts
 from app.mcp_server import handle_mcp_request
-from app.public_slice import TOOLS_SPEC, PublicSlice
+from app.public_slice import PublicSlice
 import app.search as search_mod
 from app.structured_data import business_jsonld, event_jsonld, to_jsonld_script, website_jsonld
 
@@ -1955,6 +1955,7 @@ def sitemap_xml():
         f"{root}/board",
         f"{root}/notices",
         f"{root}/explore",
+        f"{root}/ask",
         f"{root}/ai",
     ]
     for bid in sorted(town.businesses):
@@ -1991,7 +1992,8 @@ def llms_txt():
         f"- [Community Board]({root}/board)",
         f"- [Search API (JSON)]({root}/api/search?q=): Search businesses, events, notices, and board posts",
         f"- [MCP Server]({root}/mcp): Model Context Protocol over HTTP (POST, stateless JSON-RPC). Read-only tools for businesses, live hours, events, notices and approved board posts",
-        f"- [Use Fergie With Your AI]({root}/ai): How to connect Claude, Claude Code, Cursor or VS Code to the MCP server",
+        f"- [Connect Your AI]({root}/ai): How residents add Fergie to ChatGPT, Claude, Perplexity or another assistant",
+        f"- [Ask Fergie]({root}/ask): Anonymous chat that answers from the same read-only data",
         f"- [Sitemap (XML)]({root}/sitemap.xml)",
         f"- [Data Manifest (JSON)]({root}/data/manifest)",
         "",
@@ -2035,9 +2037,21 @@ def ai_guide():
     return render_template(
         "ai.html",
         mcp_url=request.url_root.rstrip("/") + "/mcp",
-        tools=TOOLS_SPEC,
         manifest=PublicSlice(town).slice_manifest(),
     )
+
+
+ASK_SUGGESTIONS = [
+    "What's open right now?",
+    "What free events are on this week?",
+    "Are any roads closed?",
+    "Where can I get butter tarts?",
+]
+
+
+@app.get("/ask")
+def ask_page():
+    return render_template("ask.html", suggestions=ASK_SUGGESTIONS)
 
 
 # Ask Fergie is public, so cap it: per visitor and across the whole site.

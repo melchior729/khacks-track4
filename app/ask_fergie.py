@@ -13,6 +13,7 @@ import html
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -20,7 +21,11 @@ from typing import Any
 
 DEFAULT_BASE_URL = "https://ai.spuric.com/v1"
 DEFAULT_MODEL = "spur-glm-air"  # fast + reliable tool calls; spur-glm-5-3 reasons for 30s+
-TIMEOUT_SECONDS = 20
+BACKUP_MODEL = "spur-mimo-pro"  # as accurate, tried for a step when the main model stalls
+TIMEOUT_SECONDS = 12  # per request
+TOTAL_SECONDS = 30  # per question; after this, plain search answers instead
+COOLDOWN_SECONDS = 90  # after a failure, skip the model for a while so nobody waits 30s again
+_model_down_until = 0.0
 MAX_QUESTION_LEN = 500
 MAX_TOOL_ROUNDS = 4
 MAX_HISTORY = 6
@@ -79,13 +84,17 @@ def ask_fergie(public_slice: Any, question: Any, history: Any = None) -> dict[st
     if len(question) > MAX_QUESTION_LEN:
         raise ValueError(f"Please keep questions under {MAX_QUESTION_LEN} characters.")
 
+    global _model_down_until
     key = os.environ.get("SPUR_API_KEY", "").strip()
-    if key:
-        try:
-            return _ask_model(public_slice, question, _clean_history(history), key)
-        except (OSError, ValueError, KeyError, TypeError, urllib.error.URLError):
-            pass  # slow, down or malformed: fall through to plain search
-    return _search_fallback(public_slice, question)
+    if not key:
+        return _search_fallback(public_slice, question)
+    if time.monotonic() < _model_down_until:
+        return _search_fallback(public_slice, question, ai_down=True)
+    try:
+        return _ask_model(public_slice, question, _clean_history(history), key)
+    except (OSError, ValueError, KeyError, TypeError, urllib.error.URLError):
+        _model_down_until = time.monotonic() + COOLDOWN_SECONDS
+        return _search_fallback(public_slice, question, ai_down=True)
 
 
 # ---------------------------------------------------------------------------
@@ -102,7 +111,7 @@ def _clean_history(history: Any) -> list[dict[str, str]]:
     return out[-MAX_HISTORY:]
 
 
-def _post_json(url: str, key: str, payload: dict[str, Any]) -> dict[str, Any]:
+def _post_json(url: str, key: str, payload: dict[str, Any], timeout: float = TIMEOUT_SECONDS) -> dict[str, Any]:
     req = urllib.request.Request(
         url,
         data=json.dumps(payload).encode("utf-8"),
@@ -110,26 +119,38 @@ def _post_json(url: str, key: str, payload: dict[str, Any]) -> dict[str, Any]:
                  "User-Agent": "FergiePortal/1.0"},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=TIMEOUT_SECONDS) as resp:
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8", errors="replace"))
 
 
 def _ask_model(public_slice: Any, question: str, history: list[dict[str, str]], key: str) -> dict[str, Any]:
     base = (os.environ.get("SPUR_BASE_URL") or DEFAULT_BASE_URL).strip().rstrip("/")
-    model = (os.environ.get("SPUR_MODEL") or DEFAULT_MODEL).strip()
+    models = [(os.environ.get("SPUR_MODEL") or DEFAULT_MODEL).strip(),
+              (os.environ.get("SPUR_BACKUP_MODEL") or BACKUP_MODEL).strip()]
     tools = [{"type": "function", "function": {"name": t["name"], "description": t["description"],
                                                "parameters": t["inputSchema"]}}
              for t in public_slice.TOOLS_SPEC]
     messages: list[dict[str, Any]] = [{"role": "system", "content": SYSTEM_PROMPT}, *history,
                                       {"role": "user", "content": question}]
     seen: list[dict[str, str]] = []
+    deadline = time.monotonic() + TOTAL_SECONDS
 
     for round_no in range(MAX_TOOL_ROUNDS + 1):
-        payload: dict[str, Any] = {"model": model, "messages": messages,
-                                   "temperature": 0.2, "max_tokens": MAX_ANSWER_TOKENS}
+        payload: dict[str, Any] = {"messages": messages, "temperature": 0.2, "max_tokens": MAX_ANSWER_TOKENS}
         if round_no < MAX_TOOL_ROUNDS:
             payload["tools"] = tools
-        message = _post_json(f"{base}/chat/completions", key, payload)["choices"][0]["message"]
+        for i, model in enumerate(models):
+            left = deadline - time.monotonic()
+            if left < 2:
+                raise TimeoutError("out of time")
+            try:
+                reply = _post_json(f"{base}/chat/completions", key, {**payload, "model": model},
+                                   timeout=min(TIMEOUT_SECONDS, left))
+                break
+            except (OSError, urllib.error.URLError):  # timeouts included
+                if i == len(models) - 1:
+                    raise
+        message = reply["choices"][0]["message"]
         calls = message.get("tool_calls") or []
         if not calls:
             answer = (message.get("content") or "").strip()
@@ -240,7 +261,7 @@ def render_answer(text: str, seen: list[dict[str, str]]) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _search_fallback(public_slice: Any, question: str) -> dict[str, Any]:
+def _search_fallback(public_slice: Any, question: str, ai_down: bool = False) -> dict[str, Any]:
     found: list[dict[str, str]] = []
     for tool, key in (("search_businesses", "businesses"), ("list_upcoming_events", "events"),
                       ("search_community_board", "posts")):
@@ -251,10 +272,11 @@ def _search_fallback(public_slice: Any, question: str) -> dict[str, Any]:
             label = item.get("name") or item.get("title")
             extra = item.get("status") if key == "businesses" else (item.get("starts") or "")[:10] if key == "events" else item.get("kind")
             found.append({"title": label, "url": item["url"], "detail": extra or ""})
+    note = "<p>The assistant isn't answering right now, so here's a plain search instead.</p>" if ai_down else ""
     if not found:
-        body = "<p>I couldn't find anything for that. Try a simpler word, like <strong>bakery</strong> or <strong>skating</strong>.</p>"
+        body = note + "<p>Nothing matched. Try a simpler word, like <strong>bakery</strong> or <strong>skating</strong>.</p>"
     else:
-        body = "<p>Here's what matches on the site:</p><ul>" + "".join(
+        body = note + "<p>Here's what matches on the site:</p><ul>" + "".join(
             f'<li><a href="{html.escape(f["url"])}">{html.escape(f["title"])}</a>'
             + (f' · {html.escape(f["detail"])}' if f["detail"] else "") + "</li>"
             for f in found[:6]) + "</ul>"

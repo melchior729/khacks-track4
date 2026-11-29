@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Ask Fergie · Fergie{% endblock %}
+{% block head_extra %}
+<meta name="description" content="Ask about Fergie, Ontario in plain words: what's open, what's on, road closures and the community board. No account needed.">
+<link rel="stylesheet" href="/static/css/pages/ask.css">
+<script src="/static/js/ask.js" defer></script>
+{% endblock %}
+{% block content %}
+<div class="chat" data-chat>
+  <div class="chat__head">
+    <h1 class="page-heading">Ask Fergie</h1>
+    <div class="chat__actions">
+      <button class="chat__new" type="button" data-chat-new hidden>New Chat</button>
+      <a class="chat__connect" href="/ai">Connect Your AI →</a>
+    </div>
+  </div>
+
+  <div class="chat__log" data-chat-log aria-live="polite">
+    <div class="chat__empty" data-chat-empty>
+      <p>Ask about businesses, opening hours, events, road closures or the community board. Answers come only from Fergie's own listings, with links to each. No account needed, and your chat stays on this device.</p>
+      <ul class="chat__suggest" aria-label="Example questions">
+        {% for q in suggestions %}
+        <li><a href="/search?q={{ q|urlencode }}" data-chat-ask="{{ q }}">{{ q }}</a></li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+
+  <form class="chat__composer" action="/search" method="get" data-chat-form>
+    <label class="visually-hidden" for="chat-q">Your question</label>
+    <textarea id="chat-q" name="q" rows="1" maxlength="500" placeholder="Ask about Fergie…" required></textarea>
+    <button class="btn btn--primary" type="submit">Send</button>
+  </form>
+  <p class="chat__fine">Answers can be wrong. Check the linked page before you head out.</p>
+</div>
+{% endblock %}

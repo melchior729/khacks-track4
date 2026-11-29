@@ -1,6 +1,6 @@
-// "Use Fergie With Your AI" (/ai): copy buttons and the app switcher.
-// Progressive enhancement: without JS every snippet is shown stacked and
-// the copy buttons stay hidden.
+// "Connect Your AI" (/ai): copy buttons and the assistant switcher.
+// Progressive enhancement: without JS every assistant's steps are shown
+// stacked and the copy buttons stay hidden.
 (function () {
   "use strict";
 
