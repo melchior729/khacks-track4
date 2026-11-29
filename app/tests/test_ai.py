@@ -89,7 +89,7 @@ def test_chat_page_and_home_button(anon_client):
     page = anon_client.get("/ask").get_data(as_text=True)
     assert "Ask Fergie" in page and "data-chat-form" in page
     assert 'action="/search"' in page, "without JS the box still searches"
-    assert 'href="/ai"' in page
+    assert "Connect Your AI" in page and 'href="/ai"' in page
     home = anon_client.get("/").get_data(as_text=True)
     assert 'href="/ask"' in home and "Ask AI" in home
 

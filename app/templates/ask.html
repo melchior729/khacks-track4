@@ -9,10 +9,7 @@
 <div class="chat" data-chat>
   <div class="chat__head">
     <h1 class="page-heading">Ask Fergie</h1>
-    <div class="chat__actions">
-      <button class="chat__new" type="button" data-chat-new hidden>New Chat</button>
-      <a class="chat__connect" href="/ai">Connect Your AI →</a>
-    </div>
+    <button class="chat__new" type="button" data-chat-new hidden>New Chat</button>
   </div>
 
   <div class="chat__log" data-chat-log aria-live="polite">
@@ -31,6 +28,6 @@
     <textarea id="chat-q" name="q" rows="1" maxlength="500" placeholder="Ask about Fergie…" required></textarea>
     <button class="btn btn--primary" type="submit">Send</button>
   </form>
-  <p class="chat__fine">Answers can be wrong. Check the linked page before you head out.</p>
+  <p class="chat__fine"><a href="/ai">Connect Your AI</a> · Answers can be wrong. Check the linked page to confirm.</p>
 </div>
 {% endblock %}

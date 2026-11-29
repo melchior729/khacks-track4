@@ -418,7 +418,8 @@ class PublicSlice:
                 continue
             if kind and n.get("kind") != kind:
                 continue
-            if words and not _match_score(words, [(n.get("text"), 2), (n.get("street"), 2)]):
+            if words and not _match_score(words, [
+                    (n.get("text"), 2), (n.get("street"), 2), (_NOTICE_KINDS.get(n.get("kind") or ""), 2)]):
                 continue
             notices.append({
                 "id": n.get("id"),

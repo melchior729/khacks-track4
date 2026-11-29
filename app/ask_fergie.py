@@ -263,14 +263,18 @@ def render_answer(text: str, seen: list[dict[str, str]]) -> str:
 
 def _search_fallback(public_slice: Any, question: str, ai_down: bool = False) -> dict[str, Any]:
     found: list[dict[str, str]] = []
-    for tool, key in (("search_businesses", "businesses"), ("list_upcoming_events", "events"),
-                      ("search_community_board", "posts")):
-        args: dict[str, Any] = {"query": question, "limit": 3}
+    for tool, key, limit in (("list_town_notices", "notices", 2), ("search_businesses", "businesses", 3),
+                             ("list_upcoming_events", "events", 3), ("search_community_board", "posts", 2)):
+        args: dict[str, Any] = {"query": question, "limit": limit}
         if tool == "list_upcoming_events":
             args["days"] = 60
         for item in public_slice.call_tool(tool, args).get(key, []):
-            label = item.get("name") or item.get("title")
-            extra = item.get("status") if key == "businesses" else (item.get("starts") or "")[:10] if key == "events" else item.get("kind")
+            if key == "notices":
+                label, extra = f"{item.get('kind')}: {item.get('street')}", item.get("text") or ""
+            else:
+                label = item.get("name") or item.get("title")
+                extra = (item.get("status") if key == "businesses"
+                         else (item.get("starts") or "")[:10] if key == "events" else item.get("kind"))
             found.append({"title": label, "url": item["url"], "detail": extra or ""})
     note = "<p>The assistant isn't answering right now, so here's a plain search instead.</p>" if ai_down else ""
     if not found:
