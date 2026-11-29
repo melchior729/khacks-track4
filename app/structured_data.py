@@ -202,6 +202,11 @@ def business_jsonld(b: dict, page_url: str, ref: date | None = None) -> dict:
     }
     if b.get("description"):
         doc["description"] = b["description"]
+    if (b.get("status") or "open") == "closed":
+        # Schema.org has no "closed for good" property, so say it in the
+        # description where crawlers and AI assistants read it.
+        lead = " ".join(x for x in ("Permanently closed.", b.get("data_note")) if x)
+        doc["description"] = f"{lead} {doc.get('description', '')}".strip()
     if b.get("phone"):
         doc["telephone"] = b["phone"]
     if b.get("price_level"):

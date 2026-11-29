@@ -323,7 +323,8 @@ class PublicSlice:
                  "hours": ", ".join(f"{s[0]}-{s[1]}" for s in row["spans"]) or "Closed",
                  **({"note": row["exception_note"]} if row.get("exception_note") else {})}
                 for row in hours_week_table(b, today)
-            ] if b.get("hours") else None,
+            ] if b.get("hours") and (b.get("status") or "open") == "open" else None,
+            "closure_note": b.get("data_note") if (b.get("status") or "open") != "open" else None,
             "hours_note": b.get("hours_note"),
             "upcoming_exceptions": [
                 {k: e.get(k) for k in ("date", "closed", "hours", "note")}

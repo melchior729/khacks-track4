@@ -144,3 +144,16 @@ def test_discovery_endpoints(anon_client):
     llms = anon_client.get("/llms.txt")
     assert llms.status_code == 200
     assert "Fergie" in llms.get_data(as_text=True)
+
+
+def test_closed_business_says_so_to_crawlers_and_ai(anon_client, runtime_db):
+    """A business that closed for good must not look open anywhere a machine reads it."""
+    from app.public_slice import PublicSlice
+
+    doc = _extract_jsonld(anon_client.get("/business/second-look-vintage").get_data(as_text=True))
+    assert doc["description"].startswith("Permanently closed. Closed in June 2026.")
+    assert "openingHoursSpecification" not in doc
+    out = PublicSlice(runtime_db).call_tool("get_business", {"business_id": "second-look-vintage"})
+    assert out["open_now"] is False and out["status"] == "Permanently closed"
+    assert out["this_week_hours"] is None, "no weekly hours for a closed shop"
+    assert out["closure_note"] == "Closed in June 2026."
