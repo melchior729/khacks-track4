@@ -20,7 +20,7 @@
     {% else %}
       {% if data.get('subcategory') %}<span>{{ data.get('subcategory') }}</span>{% endif %}
       {% if data.get('address', {}).get('neighbourhood') %}<span>{{ data.get('address', {}).get('neighbourhood') }}</span>{% endif %}
-      {% if data.get('status') %}<span class="badge badge--{{ data.get('status') }}">{{ 'Open now' if data.get('status') == 'open' else 'Closed' }}</span>{% endif %}
+      {% if data.get('status') %}<span class="badge badge--{{ data.get('status') }}">{{ 'Open' if data.get('status') == 'open' else 'Closed' }}</span>{% endif %}
     {% endif %}
   </p>
   {%- set body_text = data.get('description', '') -%}
@@ -41,7 +41,7 @@
 {% endif %}
 {%- endmacro %}
 {% macro badges(open_now=None, moderation_status=None, claim_status=None) -%}
-{% if open_now is not none %}<span class="badge badge--{{ 'open' if open_now else 'closed' }}">{{ 'Open now' if open_now else 'Closed now' }}</span>{% endif %}
+{% if open_now is not none %}<span class="badge badge--{{ 'open' if open_now else 'closed' }}">{{ 'Open' if open_now else 'Closed' }}</span>{% endif %}
 {% if moderation_status %}<span class="badge badge--{{ moderation_status }}">{{ moderation_status }}</span>{% endif %}
 {% if claim_status %}<span class="badge">{{ claim_status }}</span>{% endif %}
 {%- endmacro %}

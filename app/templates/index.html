@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@600&display=swap">
+{% include "_theme_head.html" %}
 <link rel="stylesheet" href="/static/css/landing.css">
 <script src="/static/js/portal_islands.js" defer></script>
 </head>
@@ -40,8 +41,10 @@
             <a href="/events">What's On</a>
             <a href="/board">Town Board</a>
             <a href="/notices">Notices</a>
+            {% include "_theme_menu_item.html" %}
           </div>
         </details>
+        {% include "_theme_toggle.html" %}
       </div>
     </div>
   </nav>

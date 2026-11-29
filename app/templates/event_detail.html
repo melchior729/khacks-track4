@@ -1,31 +1,34 @@
 {% extends "base.html" %}
 {% block title %}{{ e.title }} · Fergie{% endblock %}
 {% block content %}
-<article class="event-page">
-  <p class="kicker">{{ e.type|default('event')|replace('_',' ') }}</p>
+<article class="event-page wo-page wo-detail">
+  <p class="wo-back"><a href="/events">&larr; All events</a></p>
+  <p class="kicker wo-kicker">{{ e.type|default('event')|replace('_',' ') }}</p>
   <h1>{{ e.title }}</h1>
   <p class="lede">
     {{ e.starts_dt.strftime('%A, %B %d %Y at %I:%M %p') }}
     {% if e.ends_dt %} until {{ e.ends_dt.strftime('%I:%M %p') }}{% endif %}
   </p>
-  {% if e.location_text or e.venue_name %}
-  <p>📍 {% if e.venue_name %}{{ e.venue_name }}{% endif %}{% if e.location_text %}{% if e.venue_name %} — {% endif %}{{ e.location_text }}{% endif %}</p>
-  {% endif %}
-  {% if e.organizer_name %}<p>Organized by {{ e.organizer_name }}{% if e.organizer_is_business %} (<a href="/business/{{ e.organizer.id if e.organizer.id is defined else '' }}">listing</a>){% endif %}</p>{% endif %}
-  {% if e.description %}<blockquote>{{ e.description }}</blockquote>{% endif %}
-  <ul class="stack-list">
-    {% if e.is_free %}
-    <li>Free</li>
-    {% elif e.tickets %}
-    <li>
-      {% for t in e.tickets %}{{ t.name }}: ${{ t.price }} {{ t.currency }}{% if not loop.last %}, {% endif %}{% endfor %}
-    </li>
+  <div class="portal-card wo-facts">
+    {% if e.location_text or e.venue_name %}
+    <p class="wo-fact"><span class="wo-fact__label">Where</span><span>{% if e.venue_name %}{{ e.venue_name }}{% endif %}{% if e.location_text %}{% if e.venue_name %} — {% endif %}{{ e.location_text }}{% endif %}</span></p>
     {% endif %}
-    {% if e.capacity %}<li>Capacity {{ e.capacity }}</li>{% endif %}
-    {% if e.age_range %}<li>Ages {{ e.age_range }}</li>{% endif %}
-    {% if e.rsvp_url %}<li><a href="{{ e.rsvp_url }}" target="_blank" rel="noopener" class="contact-beacon" data-beacon="contact_click">RSVP</a></li>{% endif %}
-    {% if e.online_url and e.attendance_mode == 'online' %}<li><a href="{{ e.online_url }}" target="_blank" rel="noopener">Join online</a></li>{% endif %}
-  </ul>
+    {% if e.organizer_name %}<p class="wo-fact"><span class="wo-fact__label">Host</span><span>Organized by {{ e.organizer_name }}{% if e.organizer_is_business %} (<a href="/business/{{ e.organizer.id if e.organizer.id is defined else '' }}">listing</a>){% endif %}</span></p>{% endif %}
+    {% if e.is_free %}
+    <p class="wo-fact"><span class="wo-fact__label">Cost</span><span>Free</span></p>
+    {% elif e.tickets %}
+    <p class="wo-fact"><span class="wo-fact__label">Cost</span><span>{% for t in e.tickets %}{{ t.name }}: ${{ t.price }} {{ t.currency }}{% if not loop.last %}, {% endif %}{% endfor %}</span></p>
+    {% endif %}
+    {% if e.capacity %}<p class="wo-fact"><span class="wo-fact__label">Room for</span><span>Capacity {{ e.capacity }}</span></p>{% endif %}
+    {% if e.age_range %}<p class="wo-fact"><span class="wo-fact__label">Ages</span><span>Ages {{ e.age_range }}</span></p>{% endif %}
+  </div>
+  {% if e.description %}<blockquote class="wo-desc">{{ e.description }}</blockquote>{% endif %}
+  {% if e.rsvp_url or (e.online_url and e.attendance_mode == 'online') %}
+  <p class="wo-actions">
+    {% if e.rsvp_url %}<a href="{{ e.rsvp_url }}" target="_blank" rel="noopener" class="btn btn--warm contact-beacon" data-beacon="contact_click">RSVP</a>{% endif %}
+    {% if e.online_url and e.attendance_mode == 'online' %}<a href="{{ e.online_url }}" target="_blank" rel="noopener" class="btn btn--secondary">Join online</a>{% endif %}
+  </p>
+  {% endif %}
   <p class="provenance">Source: {{ e.source|default('seed import') }} · status: {{ e.event_status|default('scheduled') }}</p>
 </article>
 {% endblock %}

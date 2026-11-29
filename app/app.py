@@ -538,21 +538,395 @@ def api_search():
 # ---------------------------------------------------------------------------
 
 
+_SMALL_WORDS = {"a", "an", "and", "as", "at", "by", "for", "in", "of", "on", "or", "the", "to"}
+
+
+@app.template_filter("titlecase")
+def titlecase(text):
+    """Title Case for display: capitalise each word's first letter but keep the
+    rest as written (so "HVAC", "McKay" and "Farmers'" survive), and leave
+    short joining words lowercase unless they come first."""
+    if not text:
+        return text
+    words = str(text).split(" ")
+    out = []
+    for i, w in enumerate(words):
+        if i and w.lower() in _SMALL_WORDS:
+            out.append(w.lower())
+        else:
+            out.append(w[:1].upper() + w[1:])
+    return " ".join(out)
+
+
+# ---------- display helpers for business pages (plain English, no raw data words) ----------
+import re as _re
+
+_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+@app.template_filter("nicedate")
+def nicedate(value):
+    """'2026-11-02' or '2026-09-14T15:19' -> 'Nov 2, 2026'. Anything else is left alone."""
+    m = _re.match(r"(\d{4})-(\d{2})-(\d{2})", str(value or ""))
+    if not m:
+        return value
+    y, mo, d = (int(x) for x in m.groups())
+    return f"{_MONTHS[mo - 1]} {d}, {y}"
+
+
+@app.template_filter("monthday")
+def monthday(value):
+    """'05-01' -> 'May 1' (seasonal open/close dates)."""
+    m = _re.match(r"(\d{2})-(\d{2})$", str(value or ""))
+    return f"{_MONTHS[int(m.group(1)) - 1]} {int(m.group(2))}" if m else value
+
+
+def _clock(hhmm: str) -> str:
+    h, m = (int(x) for x in hhmm.split(":"))
+    if (h, m) in ((0, 0), (24, 0)):
+        return "midnight"
+    if (h, m) == (12, 0):
+        return "noon"
+    suffix = "am" if h % 24 < 12 else "pm"
+    h12 = h % 12 or 12
+    return f"{h12}{':%02d' % m if m else ''} {suffix}"
+
+
+@app.template_filter("time12")
+def time12(value):
+    """Every HH:MM in the text becomes a 12-hour time: '07:00' -> '7 am', '17:30' -> '5:30 pm'."""
+    return _re.sub(r"\b(\d{1,2}:\d{2})\b", lambda m: _clock(m.group(1)), str(value or ""))
+
+
+@app.template_filter("phone")
+def phone_display(value):
+    """'+1-519-555-0102' -> '(519) 555-0102' (North American numbers); others unchanged."""
+    digits = _re.sub(r"\D", "", str(value or ""))
+    if len(digits) == 11 and digits.startswith("1"):
+        digits = digits[1:]
+    if len(digits) == 10:
+        return f"({digits[:3]}) {digits[3:6]}-{digits[6:]}"
+    return value
+
+
+@app.template_filter("domain")
+def domain(value):
+    """'https://www.bannock-bakehouse.example/menu' -> 'bannock-bakehouse.example'."""
+    m = _re.match(r"^[a-z]+://(?:www\.)?([^/?#]+)", str(value or ""), _re.I)
+    return m.group(1) if m else value
+
+
+@app.template_filter("sentence")
+def sentence(value):
+    """Capitalise the first letter only: 'seed import' -> 'Seed import'."""
+    v = str(value or "")
+    return v[:1].upper() + v[1:]
+
+
+_DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+
+def next_opening(business: dict, now=None):
+    """'Opens 7 am Tuesday' / 'Opens 7 am tomorrow' / 'Opens 9 am today', looking
+    up to two weeks ahead (exceptions and seasons included); None if unknown."""
+    from datetime import timedelta
+    from app.db import hours_for_date, within_seasonal, _span_bounds, now_tz
+
+    if not business.get("hours") or (business.get("status") or "open") != "open":
+        return None
+    now = now or now_tz()
+    today = now.date()
+    for offset in range(0, 15):
+        d = today + timedelta(days=offset)
+        if not within_seasonal(business, d):
+            continue
+        starts = [bd[0] for bd in (_span_bounds(d, s) for s in hours_for_date(business, d)) if bd and bd[0] > now]
+        if starts:
+            when = "today" if offset == 0 else "tomorrow" if offset == 1 else _DAY_NAMES[d.weekday()] if offset < 7 else f"{_DAY_NAMES[d.weekday()]}, {nicedate(d.isoformat())}"
+            return f"Opens {_clock(min(starts).strftime('%H:%M'))} {when}"
+    return None
+
+
+def status_detail(open_now: dict, business: dict | None = None) -> str:
+    """The short line beside the Open/Closed badge, in plain English."""
+    line = (open_now or {}).get("status_line") or ""
+    if business is not None and open_now.get("open") is False and not line.startswith("Closed for the season"):
+        nxt = next_opening(business)
+        if nxt:
+            return nxt
+    m = _re.search(r"until (\d{1,2}:\d{2})", line)
+    if open_now.get("open") and m:
+        # A closing time before 6 am is after midnight, so not "today".
+        h = int(m.group(1).split(":")[0])
+        return f"Until {_clock(m.group(1))}" + ("" if h < 6 else " today")
+    m = _re.search(r"opens today at (\d{1,2}:\d{2})", line)
+    if m:
+        return f"Opens at {_clock(m.group(1))} today"
+    m = _re.search(r"closed at (\d{1,2}:\d{2}) today", line)
+    if m:
+        return f"Closed at {_clock(m.group(1))} today"
+    m = _re.search(r"Closed for the season \((\d{2}-\d{2}) to (\d{2}-\d{2})\)", line)
+    if m:
+        return f"For the season · reopens {monthday(m.group(1))}"
+    m = _re.match(r"Closed today \((.+)\)$", line)
+    if m:
+        return "Closed today" if m.group(1) == "exception" else f"Closed today · {m.group(1)}"
+    if line in ("Closed now", "Closed today"):
+        return "Closed today" if line == "Closed today" else ""
+    return line
+
+
+# "Know before you go": each attribute as a short phrase with a yes/no mark,
+# grouped the way a visitor plans a trip. "unknown" values are left out.
+_ATTR_GROUPS = [
+    ("Accessibility", ["wheelchair", "toilets_wheelchair", "changing_table"]),
+    ("Service Options", ["takeaway", "delivery", "drive_through", "indoor_seating", "outdoor_seating"]),
+    ("Food", ["diet", "organic"]),
+    ("Planning", ["reservation", "parking", "kid_friendly"]),
+    ("Amenities", ["internet_access", "air_conditioning", "second_hand"]),
+    ("Pets & Smoking", ["dog", "smoking"]),
+]
+# key -> {value: (phrase, is_yes)}
+_ATTR_PHRASES = {
+    "wheelchair": {"yes": ("Wheelchair accessible", True), "limited": ("Limited wheelchair access", True), "no": ("Not wheelchair accessible", False)},
+    "toilets_wheelchair": {"yes": ("Accessible washroom", True), "no": ("No accessible washroom", False)},
+    "changing_table": {"yes": ("Baby changing table", True), "no": ("No baby changing table", False)},
+    "takeaway": {"yes": ("Takeout", True), "only": ("Takeout only", True), "no": ("No takeout", False)},
+    "delivery": {"yes": ("Delivery", True), "no": ("No delivery", False)},
+    "drive_through": {"yes": ("Drive-through", True), "no": ("No drive-through", False)},
+    "indoor_seating": {"yes": ("Indoor seating", True), "no": ("No indoor seating", False)},
+    "outdoor_seating": {"patio": ("Patio seating", True), "garden": ("Garden seating", True), "sidewalk": ("Sidewalk seating", True), "yes": ("Outdoor seating", True), "no": ("No outdoor seating", False)},
+    "organic": {"yes": ("Organic products", True), "only": ("Organic only", True)},
+    "reservation": {"yes": ("Takes reservations", True), "recommended": ("Reservations recommended", True), "required": ("Reservations required", True), "no": ("No reservation needed", True)},
+    "parking": {"street_side": ("Street parking", True), "lot": ("Parking lot", True), "customer_lot": ("Customer parking lot", True), "none": ("No parking nearby", False)},
+    "kid_friendly": {"yes": ("Good for kids", True), "no": ("Not suited to kids", False)},
+    "internet_access": {"wlan": ("Wi-Fi", True), "yes": ("Wi-Fi", True), "no": ("No Wi-Fi", False)},
+    "air_conditioning": {"yes": ("Air conditioning", True), "no": ("No air conditioning", False)},
+    "second_hand": {"only": ("Second-hand goods only", True), "yes": ("Second-hand goods", True)},
+    "dog": {"yes": ("Dogs welcome", True), "leashed": ("Dogs welcome on a leash", True), "outside": ("Dogs welcome outside", True), "no": ("No dogs", False)},
+    "smoking": {"no": ("No smoking", False), "outside": ("Smoking outside only", False)},
+}
+_DIET_LABELS = {"vegetarian": "vegetarian", "vegan": "vegan", "gluten_free": "gluten-free",
+                "halal": "halal", "kosher": "kosher", "lactose_free": "lactose-free"}
+# Shown first as Overview highlights when they apply.
+_HIGHLIGHT_ORDER = ["takeaway", "wheelchair", "toilets_wheelchair", "outdoor_seating", "indoor_seating",
+                    "delivery", "diet", "internet_access", "kid_friendly", "dog", "air_conditioning"]
+
+
+def _attr_items(key, val, attrs):
+    """[(phrase, is_yes, note), ...] for one attribute."""
+    if val in ("unknown", None, "", []):
+        return []
+    if key == "diet" and isinstance(val, dict):
+        out = []
+        for k, v in val.items():
+            word = _DIET_LABELS.get(k) or k.replace("_", " ")
+            if v == "yes":
+                out.append((f"{sentence(word)} options", True, None))
+            elif v == "limited":
+                out.append((f"Some {word} options", True, None))
+            elif v == "only":
+                out.append((f"{sentence(word)} only", True, None))
+            elif v == "no":
+                out.append((f"No {word} options", False, None))
+        return out
+    if isinstance(val, list):
+        return [i for v in val for i in _attr_items(key, v, attrs)]
+    if isinstance(val, dict):
+        return []
+    phrase = _ATTR_PHRASES.get(key, {}).get(str(val))
+    if not phrase:
+        label = sentence(key.replace("_", " "))
+        phrase = (f"{label}: {str(val).replace('_', ' ')}", str(val) != "no")
+    note = None
+    if key == "wheelchair":
+        note = attrs.get("wheelchair_note")
+    if key == "outdoor_seating" and phrase[1] and isinstance(attrs.get("outdoor_seating_seasonal"), dict):
+        season = attrs["outdoor_seating_seasonal"]
+        note = f"{monthday(season.get('open_from'))} to {monthday(season.get('open_to'))}"
+    return [(phrase[0], phrase[1], note)]
+
+
+@app.template_filter("attribute_groups")
+def attribute_groups(attrs):
+    """[(group title, [(phrase, is_yes, note), ...]), ...] — empty groups dropped."""
+    attrs = attrs or {}
+    skip = {"attributes_as_of", "attributes_source", "wheelchair_note", "outdoor_seating_seasonal"}
+    known = {k for _, keys in _ATTR_GROUPS for k in keys}
+    groups = []
+    for title, keys in _ATTR_GROUPS:
+        items = [i for k in keys if k in attrs for i in _attr_items(k, attrs[k], attrs)]
+        items.sort(key=lambda i: not i[1])  # what the place has first, the "no"s last
+        if items:
+            groups.append((title, items))
+    other = [i for k in sorted(attrs) if k not in known and k not in skip for i in _attr_items(k, attrs[k], attrs)]
+    if other:
+        groups.append(("Other", other))
+    return groups
+
+
+@app.template_filter("attribute_highlights")
+def attribute_highlights(attrs, limit=5):
+    """A few positive facts for the Overview, e.g. Takeout · Accessible washroom."""
+    attrs = attrs or {}
+    out = []
+    for k in _HIGHLIGHT_ORDER:
+        if k in attrs:
+            out += [p for p, yes, _ in _attr_items(k, attrs[k], attrs) if yes]
+    return out[:limit]
+
+
+# Field names in the "where the facts come from" table.
+_FIELD_LABELS = {"owner_content": "Owner's words", "attributes": "Know before you go", "website": "Website",
+                 "social": "Social media", "hours": "Hours", "name": "Name", "address": "Address",
+                 "phone": "Phone", "category": "Category", "description": "Description"}
+
+
+# Source names as a visitor should read them. The data keeps the originals
+# ("(fictional)" marks the made-up registry; "seed import" = the starter data).
+_SOURCE_LABELS = {
+    "Fergie Business Registry (fictional)": "Fergie Business Registry",
+    "seed import": "Original listing",
+    "verified owner": "Verified owner",
+}
+
+
+@app.template_filter("source_label")
+def source_label(value):
+    v = str(value or "")
+    return _SOURCE_LABELS.get(v) or sentence(v.replace(" (fictional)", ""))
+
+
+@app.template_filter("source_groups")
+def source_groups(provenance):
+    """Merge provenance rows that share a source and date:
+    [{"source", "as_of", "fields": [labels], "overlay": bool}, ...], newest first."""
+    groups = {}
+    for p in provenance or []:
+        key = (source_label(p.get("source")), p.get("as_of") or "")
+        g = groups.setdefault(key, {"source": key[0], "as_of": key[1], "fields": [], "overlay": False})
+        g["fields"].append(field_label(p.get("field")))
+        g["overlay"] = g["overlay"] or bool(p.get("overlay"))
+    return sorted(groups.values(), key=lambda g: g["as_of"], reverse=True)
+
+
+@app.template_filter("neighbourhood")
+def neighbourhood_name(value):
+    """'mill-flats' -> 'Mill Flats', using the names in town.json."""
+    for n in town.town.get("neighbourhoods") or []:
+        if n.get("id") == value:
+            return n.get("name") or value
+    return titlecase(str(value or "").replace("-", " "))
+
+
+@app.template_filter("merge_notes")
+def merge_notes(notes):
+    """Neighbour notes with the same words, said by several people, shown once:
+    [{"text", "created" (latest), "count"}, ...], newest first."""
+    merged = {}
+    for n in notes or []:
+        key = " ".join(str(n.get("text") or "").split()).lower()
+        m = merged.setdefault(key, {"text": n.get("text"), "created": n.get("created") or "", "count": 0})
+        m["count"] += 1
+        m["created"] = max(m["created"], n.get("created") or "")
+    return sorted(merged.values(), key=lambda m: m["created"], reverse=True)
+
+
+@app.template_filter("field_label")
+def field_label(value):
+    return _FIELD_LABELS.get(value) or sentence(str(value).replace("_", " "))
+
+
+DIRECTORY_PAGE_SIZES = (20, 50, 100)
+
+
+def _int_arg(name: str, default: int) -> int:
+    try:
+        return int(request.args.get(name, default))
+    except (TypeError, ValueError):
+        return default
+
+
+def _page_numbers(page: int, pages: int) -> list:
+    """Page buttons to show: all of them when there are few, otherwise the
+    first, the last and a window around the current page, with None for '…'."""
+    if pages <= 7:
+        return list(range(1, pages + 1))
+    keep = {1, pages, page - 1, page, page + 1}
+    out, last = [], 0
+    for n in range(1, pages + 1):
+        if n in keep:
+            if n - last > 1:
+                out.append(None)
+            out.append(n)
+            last = n
+    return out
+
+
+DIRECTORY_SORTS = {
+    "name": "A to Z",
+    "open": "Open first",
+    "area": "By neighbourhood",
+}
+
+
 @app.get("/business")
 def business_directory():
     q = (request.args.get("q") or "").strip()
     cat = (request.args.get("cat") or "").strip()
     only_open = request.args.get("open") == "1"
-    if only_open and not q and not cat:
-        businesses = [town.get_business(bid) for bid in town.businesses]
+    # Search results keep their best-match order unless a sort is picked.
+    sort = request.args.get("sort") or ("match" if q else "name")
+    if sort not in DIRECTORY_SORTS and not (q and sort == "match"):
+        sort = "name"
+    if not q and not cat:
+        # No search and no category: list the whole town, A to Z.
+        businesses = sorted(
+            (town.get_business(bid) for bid in town.businesses),
+            key=lambda b: b["name"].lower(),
+        )
     else:
         businesses = town.search_businesses(q=q, cat=cat)
     # Decorate with open-now for the badges (computed from America/Toronto).
     from app.db import open_now
     for b in businesses:
         b["open_now"] = open_now(b)
+    def gone(b):  # no longer trading (e.g. "closed" for good)
+        return (b.get("status") or "open") != "open"
+
     if only_open:
-        businesses = [b for b in businesses if b["open_now"].get("open") is True]
+        # Open right now, plus those with no listed hours (they may still be
+        # open); the unknowns go after every open one, whatever the sort.
+        businesses = [b for b in businesses if b["open_now"].get("open") is not False and not gone(b)]
+
+    def name_key(b):
+        return b["name"].lower()
+
+    if sort == "name":
+        businesses.sort(key=name_key)
+    elif sort == "open":
+        # Open now, then unknown hours, then closed; A to Z within each.
+        rank = {True: 0, None: 1, False: 2}
+        businesses.sort(key=lambda b: (rank[b["open_now"].get("open")], name_key(b)))
+    elif sort == "area":
+        businesses.sort(key=lambda b: ((b.get("address") or {}).get("neighbourhood") or "~", name_key(b)))
+    # Stable sorts: businesses no longer trading always go last, and with
+    # "Open only" the no-listed-hours ones go after the open ones.
+    businesses.sort(key=gone)
+    if only_open:
+        businesses.sort(key=lambda b: b["open_now"].get("open") is None)
+    sort_options = dict(DIRECTORY_SORTS)
+    if q:
+        sort_options = {"match": "Best match", **sort_options}
+    # Paging: 20 a page by default; 50 or 100 on request.
+    per = _int_arg("per", DIRECTORY_PAGE_SIZES[0])
+    if per not in DIRECTORY_PAGE_SIZES:
+        per = DIRECTORY_PAGE_SIZES[0]
+    total = len(businesses)
+    pages = max(1, -(-total // per))
+    page = min(max(1, _int_arg("page", 1)), pages)
+    start = (page - 1) * per
+    shown = businesses[start:start + per]
     cats_index = town.categories_index()
     active_cat = cats_index.get(cat) if cat else None
     return render_template(
@@ -560,10 +934,20 @@ def business_directory():
         q=q,
         cat=cat,
         only_open=only_open,
+        sort=sort,
+        sort_options=sort_options,
         active_cat=active_cat,
-        businesses=businesses,
+        businesses=shown,
         categories=town.categories,
-        total=len(businesses),
+        total=total,
+        page=page,
+        pages=pages,
+        per=per,
+        page_sizes=DIRECTORY_PAGE_SIZES,
+        page_numbers=_page_numbers(page, pages),
+        first_shown=start + 1 if total else 0,
+        last_shown=start + len(shown),
+        all_count=len(town.businesses),
     )
 
 
@@ -591,6 +975,8 @@ def _business_context(b: dict) -> dict:
         **b,
         "hours_week": hours_week_table(b),
         "open_now": open_now(b),
+        "status_detail": status_detail(open_now(b), b),
+        "category_name": (town.categories_index().get(b.get("category")) or {}).get("name"),
         "claim_status": claim.get("status") or "unclaimed",
         "claim_owner_id": claim.get("owner_user_id"),
         "can_claim": viewer_is_resident and claim.get("status") == "unclaimed" and not viewer_is_verified_owner,

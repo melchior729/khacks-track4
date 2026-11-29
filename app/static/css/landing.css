@@ -1,18 +1,11 @@
-/* Fergie landing page (/). Palette "Limestone & River", light + dark. */
+/* Fergie landing page (/). Colour tokens come from theme.css; this file only
+   adds the hero-specific ones (controls sitting on the painting). */
 
 :root {
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   --brand: "Jost", var(--sans);
-  color-scheme: light dark;
-
-  --bg: #F7F3EA;
-  --surface: #FFFDF8;
-  --text: #2B2620;
-  --soft: #6B6255;
-  --line: #DDD5C6;
-  --primary: #1F5A6B;
-  --on-primary: #FFFFFF;
+  --soft: var(--text-soft);
 
   --field-bg: #FFFDF8;
   --field-text: #2B2620;
@@ -31,15 +24,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #1A1916;
-    --surface: #23211D;
-    --text: #EDE7DA;
-    --soft: #B3AA9A;
-    --line: #3A362F;
-    --primary: #D6B98C;
-    --on-primary: #1A1916;
-
+  :root:not([data-theme="light"]) {
     --field-bg: rgba(35, 33, 29, 0.92);
     --field-text: #EDE7DA;
     --field-ph: #B3AA9A;
@@ -56,6 +41,25 @@
     --menu-text: #EDE7DA;
   }
 }
+:root[data-theme="dark"] {
+  --field-bg: rgba(35, 33, 29, 0.92);
+  --field-text: #EDE7DA;
+  --field-ph: #B3AA9A;
+  --field-line: #5A5348;
+  --chip-bg: rgba(35, 33, 29, 0.85);
+  --chip-text: #EDE7DA;
+  --chip-line: #5A5348;
+  --explore-bg: #E8963A;
+  --explore-text: #1A1206;
+  --explore-hover: #F0A651;
+  --signin-bg: rgba(35, 33, 29, 0.9);
+  --signin-text: #D6B98C;
+  --menu-bg: #23211D;
+  --menu-text: #EDE7DA;
+}
+
+/* Toggle sits on the painting: white like the other top-bar text. */
+.topbar .theme-toggle { color: #fff; border-color: rgba(255, 255, 255, 0.5); }
 
 html { font-size: 112.5%; }
 *, *::before, *::after { box-sizing: border-box; }
@@ -128,6 +132,7 @@ a { color: var(--primary); }
 }
 .menu__panel a { display: block; padding: 10px 12px; color: var(--menu-text); text-decoration: none; font-weight: 600; border-radius: 8px; }
 .menu__panel a:hover { background: var(--bg); }
+.topbar .menu__panel .theme-toggle { color: var(--menu-text); }
 
 /* ---- Hero ---- */
 h1, h2 { font-family: var(--serif); line-height: 1.15; }
@@ -141,7 +146,7 @@ h2 { font-size: clamp(1.4rem, 4vw, 1.7rem); margin: 0 0 0.6rem; }
   align-items: flex-end;
   color: #fff;
   overflow: hidden;
-  background: #1A1916;
+  background: var(--bg);
   padding-top: 110px;
 }
 .hero__img {
@@ -151,12 +156,29 @@ h2 { font-size: clamp(1.4rem, 4vw, 1.7rem); margin: 0 0 0.6rem; }
   height: 100%;
   object-fit: cover;
   object-position: center 40%;
-  filter: brightness(0.62) saturate(0.9);
+  filter: brightness(0.9) saturate(1.05) sepia(0.08);
 }
 .hero::after {
   content: "";
   position: absolute;
   inset: 0;
+  /* Light: the painting in its daylight colours, a shade from the left behind
+     the white text, and a fade into the limestone page at the bottom. */
+  background:
+    linear-gradient(90deg, rgba(20, 19, 16, 0.66) 0%, rgba(20, 19, 16, 0.48) 38%, rgba(20, 19, 16, 0.1) 72%, rgba(20, 19, 16, 0) 100%),
+    linear-gradient(180deg, rgba(20, 19, 16, 0.4) 0%, rgba(20, 19, 16, 0) 20%, rgba(20, 19, 16, 0) 90%, var(--bg) 100%);
+}
+/* Dark: the dimmed painting sinking into the dark page. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .hero { background: #1A1916; }
+  :root:not([data-theme="light"]) .hero__img { filter: brightness(0.62) saturate(0.9); }
+  :root:not([data-theme="light"]) .hero::after {
+    background: linear-gradient(180deg, rgba(20, 19, 16, 0.6) 0%, rgba(20, 19, 16, 0.25) 25%, rgba(20, 19, 16, 0.6) 55%, rgba(20, 19, 16, 0.95) 100%);
+  }
+}
+:root[data-theme="dark"] .hero { background: #1A1916; }
+:root[data-theme="dark"] .hero__img { filter: brightness(0.62) saturate(0.9); }
+:root[data-theme="dark"] .hero::after {
   background: linear-gradient(180deg, rgba(20, 19, 16, 0.6) 0%, rgba(20, 19, 16, 0.25) 25%, rgba(20, 19, 16, 0.6) 55%, rgba(20, 19, 16, 0.95) 100%);
 }
 .hero .wrap { position: relative; z-index: 1; padding-bottom: 48px; width: 100%; }
@@ -278,6 +300,7 @@ h2 { font-size: clamp(1.4rem, 4vw, 1.7rem); margin: 0 0 0.6rem; }
   .brand { font-size: 1.3rem; }
   .topbar__links { display: none; }
   .menu { display: block; }
+  .topbar__right > .theme-toggle { display: none; }  /* lives in the menu on phones */
   .topbar__right { gap: 8px; }
   .signout span { display: none; }
   .hero { min-height: auto; padding-top: 104px; }

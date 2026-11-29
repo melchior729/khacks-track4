@@ -1,24 +1,23 @@
 {% extends "base.html" %}
 {% block title %}Search{% if q %} · “{{ q }}”{% endif %} · Fergie{% endblock %}
 {% block content %}
-<section>
+<div class="wo-page wo-search">
   <h1>Search</h1>
-  <form class="searchbox" action="/search" method="get" role="search">
+  <form class="searchbox search-form" action="/search" method="get" role="search">
     <label class="visually_hidden" for="search-q">Search the town</label>
     <input id="search-q" type="search" name="q" value="{{ q or '' }}" placeholder="A name, a street, a thing to find">
     <button type="submit">Search</button>
   </form>
-</section>
 
 {% set r = results %}
-<section>
-  <p class="result-count">{{ r.total }} result{{ '' if r.total == 1 else 's' }}
+<section class="wo-results">
+  <p class="result-count lede">{{ r.total }} result{{ '' if r.total == 1 else 's' }}
     {% if q %}for “{{ q }}”{% endif %}</p>
 
-  <section aria-labelledby="res-biz">
+  <section class="portal-card wo-group" aria-labelledby="res-biz">
     <h2 id="res-biz">Businesses ({{ r.counts.businesses }})</h2>
     {% if r.businesses %}
-      <ul class="card-list">
+      <ul class="wo-list card-list">
         {% for b in r.businesses %}
         <li>
           <a href="/business/{{ b.id }}">{{ b.name }}</a>
@@ -30,10 +29,10 @@
     {% else %}<p class="muted">No businesses match.</p>{% endif %}
   </section>
 
-  <section aria-labelledby="res-events">
+  <section class="portal-card wo-group" aria-labelledby="res-events">
     <h2 id="res-events">Events ({{ r.counts.events }})</h2>
     {% if r.events %}
-      <ul class="card-list">
+      <ul class="wo-list card-list">
         {% for e in r.events %}
         <li><a href="/events/{{ e.id }}">{{ e.title }}</a>
           <span class="muted">· {{ e.starts }}{% if e.is_free %} · free{% endif %}</span></li>
@@ -42,10 +41,10 @@
     {% else %}<p class="muted">No events match.</p>{% endif %}
   </section>
 
-  <section aria-labelledby="res-notices">
+  <section class="portal-card wo-group" aria-labelledby="res-notices">
     <h2 id="res-notices">Notices ({{ r.counts.notices }})</h2>
     {% if r.notices %}
-      <ul class="card-list">
+      <ul class="wo-list card-list">
         {% for n in r.notices %}
         <li><span class="badge badge--{{ n.severity }}">{{ n.kind|replace('_',' ') }}</span>
           {{ n.text }} <span class="muted">· {{ n.issued }}</span></li>
@@ -54,10 +53,10 @@
     {% else %}<p class="muted">No notices match.</p>{% endif %}
   </section>
 
-  <section aria-labelledby="res-posts">
+  <section class="portal-card wo-group" aria-labelledby="res-posts">
     <h2 id="res-posts">Board posts ({{ r.counts.posts }})</h2>
     {% if r.posts %}
-      <ul class="card-list">
+      <ul class="wo-list card-list">
         {% for p in r.posts %}
         <li><a href="/board/{{ p.id }}">{{ p.title }}</a>
           <span class="muted">· {{ p.kind|replace('_',' ') }} · {{ p.created }}</span></li>
@@ -73,4 +72,5 @@
   </div>
   {% endif %}
 </section>
+</div>
 {% endblock %}

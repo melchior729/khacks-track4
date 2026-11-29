@@ -1,0 +1,6 @@
+<script>
+  /* Apply a saved light/dark choice before first paint (no flash). */
+  try { var t = localStorage.getItem("fergie.theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}
+</script>
+<link rel="stylesheet" href="/static/css/theme.css">
+<script src="/static/js/theme.js" defer></script>

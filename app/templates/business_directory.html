@@ -1,45 +1,108 @@
 {% extends "base.html" %}
-{% block title %}Business directory · Fergie{% endblock %}
+{% block title %}Business Directory · Fergie{% endblock %}
+{% block head_extra %}<script src="/static/js/directory.js" defer></script>{% endblock %}
 {% block content %}
-<section>
-  <h1>Business directory</h1>
-  <form class="searchbox" action="/business" method="get" role="search">
+<section class="biz-dir">
+  <h1 class="page-heading">Business Directory</h1>
+  <p class="lede">Shops, trades and services in town. Search by name, trade or street.</p>
+  {#- Build a /business link that keeps the current sort and open-now choice.
+      Category chips drop the search words; "Best match" only exists for a search. -#}
+  {#- Any change of filter or sort starts again at page 1; the page size is kept. -#}
+  {%- macro dir_url(sort_to=sort, open_to=only_open, cat_to=cat, q_to=q, page_to=1, per_to=per) -%}
+    {%- set default_sort = 'match' if q_to else 'name' -%}
+    {%- set s = 'name' if (sort_to == 'match' and not q_to) else sort_to -%}
+    {{ url_for('business_directory', q=q_to or None, cat=cat_to or None, open=1 if open_to else None,
+               sort=None if s == default_sort else s,
+               per=None if per_to == page_sizes[0] else per_to,
+               page=None if page_to == 1 else page_to) }}
+  {%- endmacro %}
+  <form class="search-form" action="/business" method="get" role="search">
     <label class="visually_hidden" for="dir-q">Search businesses</label>
     <input id="dir-q" type="search" name="q" value="{{ q or '' }}" placeholder="Name, trade or street">
     {% if cat %}<input type="hidden" name="cat" value="{{ cat }}">{% endif %}
+    {% if only_open %}<input type="hidden" name="open" value="1">{% endif %}
+    {% if sort not in ('name', 'match') %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
+    {% if per != page_sizes[0] %}<input type="hidden" name="per" value="{{ per }}">{% endif %}
     <button type="submit">Search</button>
   </form>
 
-  <nav class="quick-cats" aria-label="Filter by category">
-    <ul>
-      <li><a href="/business" {% if not cat %}aria-current="page"{% endif %}>All ({{ total }})</a></li>
+  <nav aria-label="Filter by category">
+    <ul class="chips">
+      <li><a href="{{ dir_url(cat_to=None, q_to=None) }}" {% if not cat and not q %}aria-current="page"{% endif %}>All ({{ all_count }})</a></li>
       {% for c in categories %}
-      <li><a href="/business?cat={{ c.id }}" {% if cat == c.id %}aria-current="page"{% endif %}>{{ c.name }}</a></li>
+      <li><a href="{{ dir_url(cat_to=c.id, q_to=None) }}" {% if cat == c.id %}aria-current="page"{% endif %}>{{ c.name }}</a></li>
       {% endfor %}
     </ul>
   </nav>
-</section>
 
-{% if active_cat %}<p class="lede">Showing <strong>{{ active_cat.name }}</strong>.</p>{% endif %}
-{% if only_open %}<p class="lede">Showing businesses <strong>open right now</strong>.</p>{% endif %}
+  <div class="biz-toolbar">
+    <p class="biz-toolbar__count" aria-live="polite"><strong>{{ total }}</strong> {{ 'business' if total == 1 else 'businesses' }}</p>
+    <div class="biz-toolbar__sort">
+      <span class="biz-toolbar__label" id="sort-label">Sort</span>
+      <ul class="biz-seg" aria-labelledby="sort-label">
+        {% for key, label in sort_options.items() %}
+        <li><a href="{{ dir_url(sort_to=key) }}" {% if sort == key %}aria-current="true"{% endif %}>{{ label }}</a></li>
+        {% endfor %}
+      </ul>
+    </div>
+    <a class="biz-switch" href="{{ dir_url(open_to=not only_open) }}" role="switch" aria-checked="{{ 'true' if only_open else 'false' }}">
+      <span class="biz-switch__track" aria-hidden="true"><span class="biz-switch__dot"></span></span>
+      Open only
+    </a>
+  </div>
 
-<section>
+  {% if active_cat or only_open %}
+  <p class="biz-filter-note">Showing
+    {%- if active_cat %} <strong>{{ active_cat.name }}</strong>{% if only_open %} that are <strong>open right now</strong>{% endif %}
+    {%- else %} businesses <strong>open right now</strong>{% endif %}.</p>
+  {% endif %}
+
   {% if businesses %}
-  <ul class="card-list directory">
+  <ul class="card-grid biz-grid directory">
     {% for b in businesses %}
-    <li>
-      <a class="dir-link" href="/business/{{ b.id }}">{{ b.name }}</a>
-      {% if b.subcategory %} <span class="muted">· {{ b.subcategory }}</span>{% endif %}
-      {% if b.status == 'open' and b.open_now.open %}
-        <span class="badge badge--open">Open now</span>
-      {% elif b.status == 'open' and b.open_now.open == false %}
-        <span class="badge badge--closed">Closed now</span>
-      {% endif %}
-      {% if b.address.street %}<p class="muted">{{ b.address.street }}</p>{% endif %}
-      {% if b.description %}<p>{{ b.description|truncate(140) }}</p>{% endif %}
+    <li class="portal-card biz-card">
+      <h2 class="portal-card__heading"><a class="dir-link" href="/business/{{ b.id }}">{{ b.name|titlecase }}</a></h2>
+      <p class="portal-card__meta">
+        {% if b.subcategory %}<span>{{ b.subcategory|titlecase }}</span>{% endif %}
+        {% if b.address.street %}<span>{{ b.address.street|titlecase }}</span>{% endif %}
+        {% if b.address.neighbourhood and sort == 'area' %}<span>{{ b.address.neighbourhood|neighbourhood }}</span>{% endif %}
+      </p>
+      <p class="biz-card__status">
+        {%- if b.status and b.status != 'open' %}<span class="badge badge--gone">Permanently closed</span>
+        {%- elif b.open_now.open %}<span class="badge badge--open">Open</span>
+        {%- elif b.open_now.open is none %}<span class="badge badge--unknown">Hours not listed</span>
+        {%- else %}<span class="badge badge--closed">Closed</span>{% endif -%}
+      </p>
+      {% if b.description %}<p class="biz-card__desc">{{ b.description|truncate(140) }}</p>{% endif %}
     </li>
     {% endfor %}
   </ul>
+
+  {% if pages > 1 or total > page_sizes[0] %}
+  <nav class="biz-pager" aria-label="Pages of results">
+    {% if pages > 1 %}
+    <ul class="biz-pager__pages">
+      <li>{% if page > 1 %}<a class="biz-pager__step" href="{{ dir_url(page_to=page - 1) }}" data-dir-scroll rel="prev" aria-label="Previous page">←<span class="biz-pager__word">Previous</span></a>{% else %}<span class="biz-pager__step" aria-disabled="true">←<span class="biz-pager__word">Previous</span></span>{% endif %}</li>
+      {% for n in page_numbers %}
+      <li>{% if n is none %}<span class="biz-pager__gap" aria-hidden="true">…</span>
+        {%- elif n == page %}<a href="{{ dir_url(page_to=n) }}" aria-current="page" aria-label="Page {{ n }}, current page" data-dir-scroll>{{ n }}</a>
+        {%- else %}<a href="{{ dir_url(page_to=n) }}" aria-label="Page {{ n }}" data-dir-scroll>{{ n }}</a>{% endif %}</li>
+      {% endfor %}
+      <li>{% if page < pages %}<a class="biz-pager__step" href="{{ dir_url(page_to=page + 1) }}" data-dir-scroll rel="next" aria-label="Next page"><span class="biz-pager__word">Next</span>→</a>{% else %}<span class="biz-pager__step" aria-disabled="true"><span class="biz-pager__word">Next</span>→</span>{% endif %}</li>
+    </ul>
+    {% endif %}
+    {% if total > page_sizes[0] %}
+    <div class="biz-pager__size">
+      <span class="biz-toolbar__label" id="per-label">Per page</span>
+      <ul class="biz-seg" aria-labelledby="per-label">
+        {% for n in page_sizes %}
+        <li><a href="{{ dir_url(per_to=n) }}" {% if per == n %}aria-current="true"{% endif %} data-dir-scroll>{{ n }}</a></li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+  </nav>
+  {% endif %}
   {% else %}
   <div class="empty-state">
     <p>No businesses match that filter.</p>

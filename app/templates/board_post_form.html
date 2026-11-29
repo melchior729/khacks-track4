@@ -1,25 +1,28 @@
 {% extends "base.html" %}
 {% block title %}Post to the board · Fergie{% endblock %}
 {% block content %}
-<section class="board-post-form">
+<section class="wrap board-page board-post-form">
   <h1>Post to the board</h1>
   <p class="lede">Your post goes to a moderator first, then to the whole town. Keep it neighbourly.</p>
   {% if errors %}
-  <div class="flash flash--error">
+  <div class="flash flash--error" role="alert">
     <ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
   </div>
   {% endif %}
-  <form method="post" action="/board/post">
+  <form method="post" action="/board/post" class="portal-card board-form">
     <label for="bp-kind">Kind</label>
-    <select id="bp-kind" name="kind">
+    <select id="bp-kind" name="kind" aria-describedby="bp-kind-hint">
       {% for value, label in kinds %}
       <option value="{{ value }}" {% if form and form.get('kind') == value %}selected{% endif %}>{{ label }}</option>
       {% endfor %}
     </select>
+    <p class="board-hint" id="bp-kind-hint">Pick what fits best so neighbours can find it.</p>
     <label for="bp-title">Title</label>
-    <input id="bp-title" name="title" required maxlength="200" value="{{ form.get('title', '') if form else '' }}">
+    <input id="bp-title" name="title" aria-describedby="bp-title-hint" required maxlength="200" value="{{ form.get('title', '') if form else '' }}">
+    <p class="board-hint" id="bp-title-hint">A short, clear headline (up to 200 characters).</p>
     <label for="bp-body">What's going on</label>
-    <textarea id="bp-body" name="body" required maxlength="2000" rows="5">{{ form.get('body', '') if form else '' }}</textarea>
+    <textarea id="bp-body" aria-describedby="bp-body-hint" name="body" required maxlength="2000" rows="5">{{ form.get('body', '') if form else '' }}</textarea>
+    <p class="board-hint" id="bp-body-hint">Up to 2,000 characters. Please leave out phone numbers and home addresses.</p>
     <label for="bp-neigh">Neighbourhood <span class="muted">(optional)</span></label>
     <select id="bp-neigh" name="neighbourhood">
       <option value="">—</option>
@@ -27,7 +30,10 @@
       <option value="{{ n }}" {% if form and form.get('neighbourhood') == n %}selected{% endif %}>{{ n|replace('-',' ') }}</option>
       {% endfor %}
     </select>
-    <button type="submit">Post for review</button>
+    <div class="board-actions">
+      <button type="submit">Post for review</button>
+      <a class="btn btn--secondary" href="/board">Cancel</a>
+    </div>
   </form>
 </section>
 {% endblock %}

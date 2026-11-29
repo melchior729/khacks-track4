@@ -1,26 +1,41 @@
 {% extends "base.html" %}
 {% block title %}Events · Fergie{% endblock %}
 {% block content %}
-<section>
+<div class="wo-page">
   <h1>Events</h1>
   <p class="lede">Next {{ days }} days in Fergie.</p>
-</section>
-<section>
+  <ul class="chips wo-chips" aria-label="Choose how far ahead to look">
+    <li><a href="/events?days=7"{% if days == 7 %} aria-current="page"{% endif %}>This week</a></li>
+    <li><a href="/events?days=30"{% if days == 30 %} aria-current="page"{% endif %}>This month</a></li>
+    <li><a href="/events?days=365"{% if days == 365 %} aria-current="page"{% endif %}>This year</a></li>
+  </ul>
   {% if events %}
-  <ul class="stack-list event-list">
+  {% set ns = namespace(month='') %}
+  <ul class="wo-events event-list">
     {% for e, mod in moderation %}
-    <li>
-      <p><a href="/events/{{ e.id }}">{{ e.title }}</a>
-        {% if e.is_free %}<span class="badge badge--free">free</span>{% endif %}
-        {% if mod %}<span class="badge badge--pending">mod: {{ mod }}</span>{% endif %}</p>
-      <p class="muted">{{ e.starts_dt.strftime('%a %b %d, %I:%M %p') }}{% if e.ends_dt %} – {{ e.ends_dt.strftime('%I:%M %p') }}{% endif %}
-        {% if e.venue_name %}· {{ e.venue_name }}{% elif e.location_text %}· {{ e.location_text }}{% endif %}</p>
-      {% if e.description %}<p>{{ e.description|truncate(160) }}</p>{% endif %}
+    {% set m = e.starts_dt.strftime('%B %Y') %}
+    {% if m != ns.month %}
+    {% set ns.month = m %}
+    <li class="wo-monthhead" aria-hidden="true">{{ m }}</li>
+    {% endif %}
+    <li class="wo-event">
+      <div class="wo-date" aria-hidden="true">
+        <span class="wo-date__mon">{{ e.starts_dt.strftime('%b') }}</span>
+        <span class="wo-date__day">{{ e.starts_dt.strftime('%d')|int }}</span>
+      </div>
+      <div class="wo-event__body">
+        <p class="wo-event__title"><a href="/events/{{ e.id }}">{{ e.title }}</a>
+          {% if e.is_free %}<span class="badge badge--free">free</span>{% endif %}
+          {% if mod %}<span class="badge badge--pending">mod: {{ mod }}</span>{% endif %}</p>
+        <p class="wo-event__when">{{ e.starts_dt.strftime('%a %b %d, %I:%M %p') }}{% if e.ends_dt %} – {{ e.ends_dt.strftime('%I:%M %p') }}{% endif %}
+          {% if e.venue_name %}· {{ e.venue_name }}{% elif e.location_text %}· {{ e.location_text }}{% endif %}</p>
+        {% if e.description %}<p class="wo-event__desc">{{ e.description|truncate(160) }}</p>{% endif %}
+      </div>
     </li>
     {% endfor %}
   </ul>
   {% else %}
   <div class="empty-state"><p>Nothing scheduled in the next {{ days }} days.</p><p><a class="btn" href="/events?days=30">Look 30 days out</a></p></div>
   {% endif %}
-</section>
+</div>
 {% endblock %}

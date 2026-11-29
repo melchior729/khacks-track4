@@ -3,41 +3,67 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}Fergie — Smalltown Bigportal{% endblock %}</title>
+<title>{% block title %}Fergie, Ontario{% endblock %}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@600&display=swap">
+{% include "_theme_head.html" %}
 <link rel="stylesheet" href="/static/css/portal.css">
+{# Page-group styles. Each file belongs to one group of templates. #}
+<link rel="stylesheet" href="/static/css/pages/businesses.css">
+<link rel="stylesheet" href="/static/css/pages/whats-on.css">
+<link rel="stylesheet" href="/static/css/pages/community.css">
+<link rel="stylesheet" href="/static/css/pages/accounts.css">
 {% block head_extra %}{% endblock %}
 <script src="/static/js/portal_islands.js" defer></script>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="site-header">
-  <div class="site-header__inner">
-    <p class="site-header__masthead">
-      <a class="site-header__wordmark" href="/">Fergie</a>
-      <span class="site-header__tagline">the town portal</span>
-    </p>
-    <nav class="site-nav" aria-label="Primary">
-      <ul class="site-nav__list">
-        <li><a href="/business">Directory</a></li>
-        <li><a href="/events">Events</a></li>
-        <li><a href="/notices">Notices</a></li>
-        <li><a href="/board">Board</a></li>
-        {% if g.user and 'admin' in g.user.roles %}
-        <li><a href="/queue">Queue</a></li>
-        <li><a href="/admin">Dashboard</a></li>
-        {% endif %}
+  <nav class="topbar" aria-label="Primary">
+    <div class="wrap topbar__inner">
+      <a class="brand" href="/">Fergie, Ontario</a>
+      <div class="topbar__right">
+        <ul class="topbar__links">
+          <li><a href="/business">Businesses</a></li>
+          <li><a href="/events">What's On</a></li>
+          <li><a href="/board">Town Board</a></li>
+          <li><a href="/notices">Notices</a></li>
+          {% if g.user and 'admin' in g.user.roles %}
+          <li><a href="/queue">Queue</a></li>
+          <li><a href="/admin">Dashboard</a></li>
+          {% endif %}
+          {% if g.user %}
+          <li><a href="/board/post">Post</a></li>
+          {% endif %}
+        </ul>
         {% if g.user %}
-        <li><a href="/board/post">Post</a></li>
-        <li class="site-nav__account">
-          {{ g.user.display_name }} ·
-          <form class="site-nav__signout" method="post" action="/logout"><button type="submit">Sign out</button></form>
-        </li>
+        <form class="signout" method="post" action="/logout">
+          <span class="signout__name">{{ g.user.display_name }}</span>
+          <button type="submit">Sign Out</button>
+        </form>
         {% else %}
-        <li><a href="/login">Sign in</a></li>
+        <a class="signin" href="/login">Sign In</a>
         {% endif %}
-      </ul>
-    </nav>
-  </div>
+        <details class="menu">
+          <summary aria-label="Menu">☰ Menu</summary>
+          <div class="menu__panel">
+            <a href="/business">Businesses</a>
+            <a href="/events">What's On</a>
+            <a href="/board">Town Board</a>
+            <a href="/notices">Notices</a>
+            {% if g.user and 'admin' in g.user.roles %}
+            <a href="/queue">Queue</a>
+            <a href="/admin">Dashboard</a>
+            {% endif %}
+            {% if g.user %}<a href="/board/post">Post</a>{% endif %}
+            {% include "_theme_menu_item.html" %}
+          </div>
+        </details>
+        {% include "_theme_toggle.html" %}
+      </div>
+    </div>
+  </nav>
 </header>
 <main id="main">
   {% for category, message in get_flashed_messages(with_categories=true) %}
@@ -46,12 +72,12 @@
 {% block content %}{% endblock %}
 </main>
 <footer class="site-footer">
-  <div class="site-footer__inner">
-    <nav class="site-footer__links">
-      <a href="/privacy">Privacy &amp; consent</a>
-      <a href="/data/manifest">Where our facts come from</a>
-      <a href="/health">Site status</a>
+  <div class="wrap site-footer__inner">
+    <span>© Town of Fergie, Ontario</span>
+    <nav class="site-footer__links" aria-label="Footer">
+      <a href="/privacy">Privacy</a>
     </nav>
-    <p class="site-footer__note">Fergie, on the Bannock River — every fact on this site says where it came from and when.</p>
   </div>
 </footer>
+</body>
+</html>

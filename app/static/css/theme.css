@@ -1,0 +1,193 @@
+/* ============================================================
+   Fergie theme tokens — "Limestone & River".
+   Shared by every page (landing.css and portal.css build on these).
+   Light is the default; dark applies when the system prefers dark,
+   unless the viewer picked a theme with the toggle (html[data-theme]).
+   Use only these semantic tokens for colour — never raw hex in pages.
+   ============================================================ */
+:root {
+  color-scheme: light;
+
+  /* surfaces + text */
+  --bg: #F7F3EA;            /* limestone page background */
+  --surface: #FFFDF8;       /* cards, panels */
+  --surface-2: #EFE9DC;     /* subtle fills: table stripes, code, hover */
+  --surface-raised: #FFFFFF; /* a card sitting on a card: a shade lighter */
+  --text: #2B2620;
+  --text-soft: #6B6255;
+  --text-faint: #8A8072;
+  --line: #DDD5C6;
+  --line-soft: #E9E3D6;
+
+  /* brand */
+  --primary: #1F5A6B;       /* Bannock river teal: links, primary buttons */
+  --primary-hover: #17485A;
+  --on-primary: #FFFFFF;
+  --primary-soft: #E3EDEF;  /* tinted backgrounds behind primary content */
+  --link: var(--primary);
+  --link-visited: #3E5C66;
+
+  --accent: #A63A2B;        /* tartan red: rare alerts only */
+  --on-accent: #FFFFFF;
+  --accent-soft: #F6E4E0;
+
+  --highlight: #C98A1B;     /* maple gold: small markers */
+  --on-highlight: #2B1A08;
+  --highlight-soft: #FBF1DC;
+
+  /* status */
+  --ok: #4E6B3A;
+  --on-ok: #FFFFFF;
+  --ok-soft: #E8EFE2;
+  --warn: #9A5B0C;
+  --warn-soft: #FBF1DC;
+  --error: #A63A2B;
+  --on-error: #FFFFFF;
+  --error-soft: #F6E4E0;
+
+  /* site header bar on inner pages */
+  --header-bg: #1F5A6B;
+  --header-text: #FFFFFF;
+  --header-text-soft: #CFE0E4;
+  --header-line: #E39A3B;
+
+  /* maple amber: the one warm call-to-action (Explore Fergie) */
+  --warm: #E39A3B;
+  --warm-hover: #EDA94F;
+  --on-warm: #2B1A08;
+
+  /* misc */
+  --focus: #E39A3B;
+  --shadow: 0 1px 2px rgba(43, 38, 32, 0.06), 0 4px 14px rgba(43, 38, 32, 0.06);
+  --overlay: rgba(43, 38, 32, 0.92);  /* dark floating panels (consent banner) */
+  --on-overlay: #FFFDF8;
+}
+
+/* Dark: system preference (unless the viewer forced light) ... */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #1A1916;
+    --surface: #23211D;
+    --surface-2: #2B2925;
+    --surface-raised: #2A2824;
+    --text: #EDE7DA;
+    --text-soft: #B3AA9A;
+    --text-faint: #8C8476;
+    --line: #3A362F;
+    --line-soft: #2F2C27;
+    --primary: #D6B98C;
+    --primary-hover: #E2C89F;
+    --on-primary: #1A1916;
+    --primary-soft: #2E2A22;
+    --link-visited: #C4AE8A;
+    --accent: #E07A66;
+    --on-accent: #2A0E08;
+    --accent-soft: #3A2420;
+    --highlight: #E8963A;
+    --on-highlight: #1A1206;
+    --highlight-soft: #2E2619;
+    --ok: #8DB874;
+    --on-ok: #13200C;
+    --ok-soft: #232B1D;
+    --warn: #E8963A;
+    --warn-soft: #2E2619;
+    --error: #E07A66;
+    --on-error: #2A0E08;
+    --error-soft: #3A2420;
+    --header-bg: #23211D;
+    --header-text: #EDE7DA;
+    --header-text-soft: #B3AA9A;
+    --header-line: #E8963A;
+    --warm: #E8963A;
+    --warm-hover: #F0A651;
+    --on-warm: #1A1206;
+    --focus: #E8963A;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 14px rgba(0, 0, 0, 0.25);
+    --overlay: rgba(35, 33, 29, 0.97);
+    --on-overlay: #EDE7DA;
+  }
+}
+
+/* ... or the viewer picked dark with the toggle. Keep in sync with the block above. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #1A1916;
+  --surface: #23211D;
+  --surface-2: #2B2925;
+  --surface-raised: #2A2824;
+  --text: #EDE7DA;
+  --text-soft: #B3AA9A;
+  --text-faint: #8C8476;
+  --line: #3A362F;
+  --line-soft: #2F2C27;
+  --primary: #D6B98C;
+  --primary-hover: #E2C89F;
+  --on-primary: #1A1916;
+  --primary-soft: #2E2A22;
+  --link-visited: #C4AE8A;
+  --accent: #E07A66;
+  --on-accent: #2A0E08;
+  --accent-soft: #3A2420;
+  --highlight: #E8963A;
+  --on-highlight: #1A1206;
+  --highlight-soft: #2E2619;
+  --ok: #8DB874;
+  --on-ok: #13200C;
+  --ok-soft: #232B1D;
+  --warn: #E8963A;
+  --warn-soft: #2E2619;
+  --error: #E07A66;
+  --on-error: #2A0E08;
+  --error-soft: #3A2420;
+  --header-bg: #23211D;
+  --header-text: #EDE7DA;
+  --header-text-soft: #B3AA9A;
+  --header-line: #E8963A;
+  --warm: #E8963A;
+  --warm-hover: #F0A651;
+  --on-warm: #1A1206;
+  --focus: #E8963A;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 14px rgba(0, 0, 0, 0.25);
+  --overlay: rgba(35, 33, 29, 0.97);
+  --on-overlay: #EDE7DA;
+}
+
+/* ---------- light/dark toggle (sun/moon) ---------- */
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  flex: none;
+  opacity: 0.9;
+}
+.theme-toggle:hover { opacity: 1; background: transparent; border-color: currentColor; }
+.theme-toggle:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.theme-toggle svg { width: 20px; height: 20px; }
+/* Menu-row version (inside the phone menu): full-width row with a text label. */
+.theme-toggle--menu {
+  width: 100%; height: auto; min-height: 0; justify-content: flex-start;
+  padding: 10px 12px; margin-top: 4px; border: none; border-top: 1px solid var(--line);
+  border-radius: 0 0 8px 8px; font: 600 1rem/1.4 var(--sans); text-align: left; opacity: 1;
+}
+.theme-toggle--menu:hover { background: var(--bg); border-color: var(--line); }
+.theme-toggle--menu > span { align-items: center; gap: 10px; }
+.theme-toggle--menu > .icon-moon { display: inline-flex; }
+/* Show the sun in dark mode (click for light) and the moon in light mode. */
+.theme-toggle .icon-sun { display: none; }
+:root[data-theme="dark"] .theme-toggle .icon-sun { display: block; }
+:root[data-theme="dark"] .theme-toggle--menu > .icon-sun { display: inline-flex; }
+:root[data-theme="dark"] .theme-toggle .icon-moon { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .theme-toggle .icon-sun { display: block; }
+  :root:not([data-theme="light"]) .theme-toggle--menu > .icon-sun { display: inline-flex; }
+  :root:not([data-theme="light"]) .theme-toggle .icon-moon { display: none; }
+}

@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% block title %}{{ post.title }} · Board · Fergie{% endblock %}
 {% block content %}
-<article class="board-post" data-post-id="{{ post.id }}">
+<article class="wrap board-page board-post" data-post-id="{{ post.id }}">
   <p class="board-kicker"><span class="badge">{{ post.kind|replace('_',' ') }}</span>
     {% if post.neighbourhood %}· {{ post.neighbourhood|replace('-',' ') }}{% endif %}
     · {{ post.created }}</p>
   <h1>{{ post.title }}</h1>
-  <p class="lede">{{ post.body }}</p>
+  <p class="board-body">{{ post.body }}</p>
   {% for link in post.links or [] %}
     {% if link is string %}
       <p><a href="{{ link }}" target="_blank" rel="noopener">{{ link }}</a></p>
@@ -14,14 +14,16 @@
       <p><a href="{{ link }}" target="_blank" rel="noopener">{{ link }}</a></p>
     {% endif %}
   {% endfor %}
-  <p class="muted">Posted by {{ post.author_name }}</p>
-  <p class="shared-post" data-post-id="{{ post.id }}">
+  <p class="muted board-meta">Posted by {{ post.author_name }}</p>
+  <p class="shared-post board-meta" data-post-id="{{ post.id }}">
     <button type="button" class="linklike copy-link" data-copy="/board/{{ post.id }}">Copy link</button>
   </p>
 
   {% if mine_pending %}
   <p class="flash flash--ok">Your post is awaiting review. Only you and the admins can see it until it's approved.</p>
   {% endif %}
+
+  <a class="board-back" href="/board">&larr; All board posts</a>
 
   <section class="replies" aria-label="Replies">
     <h2>Replies</h2>

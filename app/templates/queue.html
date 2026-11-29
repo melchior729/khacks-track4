@@ -1,16 +1,17 @@
 {% extends "base.html" %}
 {% block title %}Review queue · Admin · Fergie{% endblock %}
 {% block content %}
-<section>
+<section class="acct-head">
   <h1>Review queue</h1>
   <p class="lede">Nothing goes public until an admin — you — approve it here.</p>
 </section>
 
 <section aria-label="Pending items">
   {% if items %}
-  <ul class="stack-list queue-list">
+  <p class="acct-count">{{ items|length }} waiting for review</p>
+  <ul class="stack-list queue-list acct-queue">
     {% for it in items %}
-    <li class="queue-item queue-item--{{ it.kind }}">
+    <li class="queue-item acct-qitem queue-item--{{ it.kind }}">
       <p><span class="badge badge--{{ it.kind }}">{{ it.kind }}</span>
         <strong>{{ it.note }}</strong></p>
       <p class="muted">
@@ -24,12 +25,14 @@
       {% if it.kind == 'post' and it.post and it.post.status != 'approved' %}
       <p class="muted">post status: {{ it.post.status }}</p>
       {% endif %}
+      <div class="acct-qactions">
       <form method="post" action="/queue/{{ it.id }}/approve" class="queue-actions">
         <button type="submit" class="btn btn--approve">Approve</button>
       </form>
       <form method="post" action="/queue/{{ it.id }}/reject" class="queue-actions">
-        <button type="submit" class="btn btn--reject">Reject</button>
+        <button type="submit" class="btn btn--reject btn--secondary">Reject</button>
       </form>
+      </div>
     </li>
     {% endfor %}
   </ul>

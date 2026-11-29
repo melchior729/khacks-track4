@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Error {{ code }} · Fergie{% endblock %}
 {% block content %}
-<section class="error-page">
+<section class="error-page acct-error">
   <h1>{{ code }}</h1>
   <p class="lede">{{ message }}</p>
-  <p><a class="btn" href="/">Back to the front door</a></p>
+  <p class="acct-error__actions"><a class="btn" href="/">Back to the front door</a> <a class="btn btn--secondary" href="/business">Browse local businesses</a></p>
 </section>
 {% endblock %}

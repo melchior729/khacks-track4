@@ -1,209 +1,338 @@
 {% extends "base.html" %}
-{% block title %}{{ b.name }} · Fergie{% endblock %}
+{% block title %}{{ b.name|titlecase }} · Fergie{% endblock %}
+{% block head_extra %}<script src="/static/js/business.js" defer></script>{% endblock %}
 {% block content %}
-<article class="business-page">
-  <header class="business-page__head">
-    <p class="kicker">{{ b.category|replace('-',' ') }}{% if b.subcategory %} · {{ b.subcategory }}{% endif %}</p>
-    <h1>{{ b.name }}</h1>
-    {% if b.open_now.open is none %}
-      <p class="open-line open-unknown">{{ b.open_now.status_line }}</p>
-    {% elif b.open_now %}
-      <p class="open-line open-yes"><strong>Open now</strong> — {{ b.open_now.status_line }}</p>
-    {% else %}
-      <p class="open-line open-no">Closed now — {{ b.open_now.status_line }}</p>
-    {% endif %}
-    {% if b.description %}<p class="lede">{{ b.description }}</p>{% endif %}
-  </header>
-
-  <section class="contact-details" aria-label="Contact and visit">
-    <h2>Find them</h2>
-    <ul class="stack-list">
-      {% if b.address %}
-      <li>
-        {{ b.address.street }}, {{ b.address.town }}, {{ b.address.province }}
-        {% if b.map_link %}· <a href="{{ b.map_link }}" target="_blank" rel="noopener">Map</a>{% endif %}
-      </li>
+{%- set groups = b.attributes|attribute_groups -%}
+{%- set highlights = b.attributes|attribute_highlights -%}
+{%- set updates = (b.updates or [])|sort(attribute='created', reverse=true) -%}
+{%- set shoutouts = b.shoutouts|merge_notes -%}
+{%- set can_manage = b.viewer_is_verified_owner or b.can_suggest_edit or b.can_claim -%}
+<article class="business-page biz-page">
+  <header class="biz-head">
+    <div class="biz-head__main">
+      <p class="kicker biz-kicker">{{ b.category_name or b.category|replace('-', ' ')|titlecase }}
+        {%- if b.subcategory %} · {{ b.subcategory|titlecase }}{% endif %}
+        {%- if b.address and b.address.neighbourhood %} · {{ b.address.neighbourhood|neighbourhood }}{% endif %}</p>
+      <h1>{{ b.name|titlecase }}</h1>
+      {% if b.status and b.status != 'open' %}
+        <p class="open-line open-no biz-status"><span class="badge badge--gone">Permanently closed</span></p>
+      {% elif b.open_now.open is none %}
+        <p class="open-line open-unknown biz-status"><span class="badge badge--unknown">Hours not listed</span> <span class="biz-status__detail">Call ahead to check</span></p>
+      {% elif b.open_now.open %}
+        <p class="open-line open-yes biz-status"><span class="badge badge--open">Open</span>{% if b.status_detail %} <span class="biz-status__detail">{{ b.status_detail }}</span>{% endif %}</p>
+      {% else %}
+        <p class="open-line open-no biz-status"><span class="badge badge--closed">Closed</span>{% if b.status_detail %} <span class="biz-status__detail">{{ b.status_detail }}</span>{% endif %}</p>
       {% endif %}
+      {% if b.description %}<p class="biz-head__desc">{{ b.description }}</p>{% endif %}
+    </div>
+
+    <ul class="biz-actions" aria-label="Quick actions">
       {% if b.phone %}
-      <li><a href="tel:{{ b.phone|replace(' ', '') }}" class="contact-beacon" data-beacon="contact_click" data-business="{{ b.id }}">{{ b.phone }}</a> <span class="muted·  (phone) () }}">— phone</span></li>
+      <li><a href="tel:{{ b.phone|replace(' ', '') }}" class="contact-beacon" data-beacon="contact_click" data-business="{{ b.id }}">
+        <span class="biz-actions__ring"><svg class="biz-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2"/></svg></span>Call</a></li>
+      {% endif %}
+      {% if b.map_link %}
+      <li><a href="{{ b.map_link }}" target="_blank" rel="noopener">
+        <span class="biz-actions__ring"><svg class="biz-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 12 12 22 3 12z"/><path d="M9 14v-2a2 2 0 0 1 2-2h4M13 8l2 2-2 2"/></svg></span>Directions</a></li>
       {% endif %}
       {% if b.website %}
-      <li><a href="{{ b.website }}" target="_blank" rel="noopener" class="contact-beacon" data-beacon="contact_click" data-business="{{ b.id }}">{{ b.website }}</a> <span class="muted">— website</span></li>
+      <li><a href="{{ b.website }}" target="_blank" rel="noopener" class="contact-beacon" data-beacon="contact_click" data-business="{{ b.id }}">
+        <span class="biz-actions__ring"><svg class="biz-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></span>Website</a></li>
       {% endif %}
-      {% if b.booking_url %}
-      <li><a href="{{ b.booking_url }}" target="_blank" rel="noopener" class="contact-beacon" data-beacon="contact_click" data-business="{{ b.id }}">Book online</a></li>
-      {% endif %}
-      {% if b.social %}
-        {% for name, link in b.social.items() %}
-        <li><a href="{{ link }}" target="_blank" rel="noopener" class="contact-beacon" data-beacon="contact_click" data-business="{{ b.id }}">{{ name|capitalize }}</a></li>
-        {% endfor %}
-      {% endif %}
-      {% if not (b.address or b.phone or b.website or b.booking_url or b.social) %}
-        <li class="muted">No contact details listed yet.</li>
-      {% endif %}
+      <li hidden data-share-item><button type="button" data-share data-share-title="{{ b.name|titlecase }}">
+        <span class="biz-actions__ring"><svg class="biz-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8 15.8 6.2M8.2 13.2l7.6 4.6"/></svg></span><span data-share-label>Share</span></button></li>
     </ul>
+  </header>
 
-    {% if b.deals %}
-    <div class="deals">
-      <h3>Deals</h3>
-      <ul>
-        {% for d in b.deals %}
-        <li>{{ d.text }}
-          {% if d.url %}<a href="{{ d.url }}" target="_blank" rel="noopener" class="contact-beacon" data-beacon="contact_click" data-business="{{ b.id }}">details</a>{% endif %}
-          <span class="muted">{{ d.starts }} → {{ d.ends }}</span></li>
+  <nav class="biz-tabs-wrap" aria-label="Sections">
+    <ul class="biz-tabs" data-tabs>
+      <li><a href="#overview" data-tab="overview">Overview</a></li>
+      {% if updates or b.deals %}<li><a href="#updates" data-tab="updates">Updates</a></li>{% endif %}
+      {% if shoutouts %}<li><a href="#neighbours" data-tab="neighbours">Neighbours</a></li>{% endif %}
+      <li><a href="#about" data-tab="about">About</a></li>
+      {% if can_manage %}<li><a href="#manage" data-tab="manage">{% if b.viewer_is_verified_owner %}Edit Page{% else %}Manage{% endif %}</a></li>{% endif %}
+    </ul>
+  </nav>
+
+  {# ---------------- Overview ---------------- #}
+  <section class="biz-panel" id="overview" data-panel="overview" aria-labelledby="overview-h">
+    <h2 class="visually_hidden" id="overview-h">Overview</h2>
+    <div class="biz-grid2">
+      <div class="biz-col">
+        <div class="portal-card contact-details">
+          <h3>Contact &amp; Location</h3>
+          <ul class="biz-rows">
+            {% if b.address %}
+            <li>
+              <svg class="biz-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-6.5 7-12a7 7 0 0 0-14 0c0 5.5 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>
+              <div class="biz-rows__main"><span class="visually_hidden">Address: </span>{{ b.address.street|titlecase }}, {{ b.address.town }}, {{ b.address.province }}
+                {% if b.map_link %}<span class="biz-rows__sub"><a href="{{ b.map_link }}" target="_blank" rel="noopener">Open in map</a></span>{% endif %}</div>
+            </li>
+            {% endif %}
+            <li class="hours">
+              <svg class="biz-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+              <div class="biz-rows__main">
+                {% if b.status and b.status != 'open' %}
+                <span class="visually_hidden">Hours: </span>Permanently closed
+                {% elif b.hours_week %}
+                <details class="biz-hours-toggle">
+                  <summary><span class="visually_hidden">Hours: </span>
+                    {%- if b.status and b.status != 'open' %}Permanently closed
+                    {%- elif b.open_now.open %}<strong class="biz-ok">Open</strong>{% if b.status_detail %} · {{ b.status_detail }}{% endif %}
+                    {%- else %}<strong>Closed</strong>{% if b.status_detail %} · {{ b.status_detail }}{% endif %}{% endif -%}
+                    <span class="biz-hours-toggle__more"><span class="biz-hours-toggle__show">Show hours</span><span class="biz-hours-toggle__hide">Hide hours</span><svg class="biz-ic biz-ic--sm biz-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span>
+                  </summary>
+                  <table class="hours-table biz-hours">
+                    <tbody>
+                      {% for row in b.hours_week %}
+                      <tr class="{% if row.is_today %}hours-today{% endif %}">
+                        <th scope="row">{{ row.display }}{% if row.is_today %} <span class="biz-hours__today">Today</span>{% endif %}</th>
+                        {% if row.closed %}
+                        <td class="biz-hours__closed">Closed{% if row.exception_note %} · {{ row.exception_note }}{% endif %}</td>
+                        {% else %}
+                        <td>
+                          {%- for span in row.spans %}{{ span[0]|time12 }} – {{ span[1]|time12 }}{% if not loop.last %}, {% endif %}{% endfor %}
+                          {%- if row.exception_note %} <span class="muted">· {{ row.exception_note }}</span>{% endif -%}
+                        </td>
+                        {% endif %}
+                      </tr>
+                      {% endfor %}
+                    </tbody>
+                  </table>
+                  {% if b.seasonal %}<p class="biz-note">Seasonal: open {{ b.seasonal.open_from|monthday }} to {{ b.seasonal.open_to|monthday }} each year.</p>{% endif %}
+                  {% if b.hours_note %}<p class="biz-note">{{ b.hours_note|time12 }}</p>{% endif %}
+                </details>
+                {% else %}
+                <span class="visually_hidden">Hours: </span>No weekly hours published{% if b.seasonal %}. Open {{ b.seasonal.open_from|monthday }} to {{ b.seasonal.open_to|monthday }} each year{% endif %}.
+                <span class="biz-rows__sub">Call ahead to check.</span>
+                {% endif %}
+              </div>
+            </li>
+            {% if b.phone %}
+            <li>
+              <svg class="biz-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2"/></svg>
+              <div class="biz-rows__main"><span class="visually_hidden">Phone: </span><a href="tel:{{ b.phone|replace(' ', '') }}" class="contact-beacon" data-beacon="contact_click" data-business="{{ b.id }}">{{ b.phone|phone }}</a></div>
+            </li>
+            {% endif %}
+            {% if b.website or b.social or b.booking_url %}
+            <li>
+              <svg class="biz-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+              <div class="biz-rows__main">
+                {% if b.website %}<span class="visually_hidden">Website: </span><a href="{{ b.website }}" target="_blank" rel="noopener" class="contact-beacon" data-beacon="contact_click" data-business="{{ b.id }}">{{ b.website|domain }}</a>{% endif %}
+                {% if b.booking_url %}
+                <span class="biz-rows__sub">
+                  <a href="{{ b.booking_url }}" target="_blank" rel="noopener" class="contact-beacon" data-beacon="contact_click" data-business="{{ b.id }}">Book online</a>
+                </span>
+                {% endif %}
+                {% if b.social %}
+                <ul class="biz-social" aria-label="Social media">
+                  {% for name, link in b.social.items() %}
+                  <li><a href="{{ link }}" target="_blank" rel="noopener" class="contact-beacon biz-social__link" data-beacon="contact_click" data-business="{{ b.id }}" aria-label="{{ {'facebook': 'Facebook', 'instagram': 'Instagram'}.get(name, name|sentence) }}" title="{{ {'facebook': 'Facebook', 'instagram': 'Instagram'}.get(name, name|sentence) }}">
+                    {%- if name == 'facebook' -%}
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M24 12a12 12 0 1 0-13.9 11.9v-8.4H7.1V12h3V9.4c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12z"/></svg>
+                    {%- elif name == 'instagram' -%}
+                    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5"/><circle cx="12" cy="12" r="4.3"/><circle cx="17.6" cy="6.4" r="1.1" fill="currentColor" stroke="none"/></svg>
+                    {%- else -%}{{ name|sentence }}{%- endif -%}
+                  </a></li>
+                  {% endfor %}
+                </ul>
+                {% endif %}
+              </div>
+            </li>
+            {% endif %}
+          </ul>
+        </div>
+
+        {% if b.deals %}
+        <div class="portal-card biz-deals deals">
+          <h3>{{ 'Deal' if b.deals|length == 1 else 'Deals' }}</h3>
+          <ul>
+            {% for d in b.deals %}
+            <li>
+              <p class="biz-deals__text">{{ d.text }}</p>
+              <p class="biz-deals__meta">
+                {%- if d.starts and d.ends %}{{ d.starts|nicedate }} to {{ d.ends|nicedate }}{% elif d.ends %}Until {{ d.ends|nicedate }}{% endif %}
+                {%- if d.url %}{% if d.starts or d.ends %} · {% endif %}<a href="{{ d.url }}" target="_blank" rel="noopener" class="contact-beacon" data-beacon="contact_click" data-business="{{ b.id }}">Details</a>{% endif -%}
+              </p>
+            </li>
+            {% endfor %}
+          </ul>
+        </div>
+        {% endif %}
+      </div>
+
+      <div class="biz-col">
+        {% if highlights %}
+        <div class="portal-card">
+          <h3>Highlights</h3>
+          <ul class="biz-chips">
+            {% for h in highlights %}<li><svg class="biz-ic biz-ic--sm biz-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>{{ h }}</li>{% endfor %}
+          </ul>
+          <p class="biz-more"><a href="#about" data-tab-link="about">Everything to know before you go</a></p>
+        </div>
+        {% endif %}
+
+        {% if b.owner_content and b.owner_content.text %}
+        <div class="portal-card owner-words">
+          <h3 class="biz-title-row">From the Owner{% if b.claim_status == 'verified' %} <span class="badge badge--approved">Verified owner</span>{% endif %}</h3>
+          <blockquote>{{ b.owner_content.text }}</blockquote>
+          {% if b.owner_content.edited %}<p class="provenance">Updated <time datetime="{{ b.owner_content.edited }}">{{ b.owner_content.edited|nicedate }}</time></p>{% endif %}
+        </div>
+        {% endif %}
+
+        {% if updates or shoutouts %}
+        <div class="portal-card">
+          <h3>Latest</h3>
+          {% if updates %}
+          <div class="biz-post"><span class="biz-post__tag">Update</span><p class="biz-post__text">{{ updates[0].text }}</p><p class="biz-post__date"><time datetime="{{ updates[0].created }}">{{ updates[0].created|nicedate }}</time></p></div>
+          {% endif %}
+          {% if shoutouts %}
+          <div class="biz-post"><span class="biz-post__tag">Neighbour</span><p class="biz-post__text biz-quote">“{{ shoutouts[0].text }}”</p><p class="biz-post__date"><time datetime="{{ shoutouts[0].created }}">{{ shoutouts[0].created|nicedate }}</time></p></div>
+          {% endif %}
+          <p class="biz-more">
+            {%- if updates %}<a href="#updates" data-tab-link="updates">All updates</a>{% endif %}
+            {%- if updates and shoutouts %} · {% endif %}
+            {%- if shoutouts %}<a href="#neighbours" data-tab-link="neighbours">What neighbours say</a>{% endif -%}
+          </p>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </section>
+
+  {# ---------------- Updates ---------------- #}
+  {% if updates or b.deals %}
+  <section class="biz-panel" id="updates" data-panel="updates" aria-labelledby="updates-h">
+    <div class="portal-card biz-narrow biz-feed">
+      <h2 id="updates-h">Updates From the Owner</h2>
+      {% if updates %}
+      <ul class="biz-list">
+        {% for u in updates %}
+        <li class="biz-post"><p class="biz-post__text">{{ u.text }}</p><p class="biz-post__date"><time datetime="{{ u.created }}">{{ u.created|nicedate }}</time></p></li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="muted">No updates yet. See the deal on the Overview.</p>
+      {% endif %}
+    </div>
+  </section>
+  {% endif %}
+
+  {# ---------------- Neighbours ---------------- #}
+  {% if shoutouts %}
+  <section class="biz-panel" id="neighbours" data-panel="neighbours" aria-labelledby="neighbours-h">
+    <div class="portal-card biz-narrow biz-feed">
+      <h2 id="neighbours-h">What Neighbours Say</h2>
+      <ul class="biz-list">
+        {% for s in shoutouts %}
+        <li class="biz-post"><p class="biz-post__text biz-quote">“{{ s.text }}”</p><p class="biz-post__date">{{ s.count ~ ' neighbours' if s.count > 1 else 'A neighbour' }} · <time datetime="{{ s.created }}">{{ s.created|nicedate }}</time></p></li>
         {% endfor %}
       </ul>
     </div>
-    {% endif %}
   </section>
+  {% endif %}
 
-  <section class="hours" aria-label="Hours">
-    <h2>Hours</h2>
-    {% if b.hours_week %}
-    <table class="hours-table">
-      <tbody>
-        {% for row in b.hours_week %}
-        <tr class="{% if row.is_today %}hours-today{% endif %}">
-          <th scope="row">{{ row.display }}</th>
-          {% if row.closed %}
-          <td>Closed{% if row.exception_note %} ({{ row.exception_note }}){% endif %}</td>
+  {# ---------------- About ---------------- #}
+  <section class="biz-panel" id="about" data-panel="about" aria-labelledby="about-h">
+    <div class="biz-grid2">
+      <div class="portal-card attributes">
+        <h2 id="about-h">Know Before You Go</h2>
+        {% if groups %}
+        <div class="biz-groups">
+          {% for title, items in groups %}
+          <div class="biz-group">
+            <h3>{{ title }}</h3>
+            <ul>
+              {% for phrase, yes, note in items %}
+              <li class="{{ 'is-yes' if yes else 'is-no' }}">
+                {% if yes %}<svg class="biz-ic biz-ic--sm biz-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+                {% else %}<svg class="biz-ic biz-ic--sm biz-no" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>{% endif %}
+                <span>{{ phrase }}{% if note %}<small>{{ note }}</small>{% endif %}</span>
+              </li>
+              {% endfor %}
+            </ul>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}<p class="muted">Nothing listed yet.</p>{% endif %}
+      </div>
+
+      <div class="biz-col">
+        {% if not can_manage %}
+        <div class="portal-card claim-zone">
+          {% if b.claim_status == 'verified' %}
+          <h3 class="biz-title-row">Run By Its Owner <span class="badge badge--approved">Verified owner</span></h3>
+          <p class="muted">This page is kept up to date by its verified owner.</p>
+          {% elif b.claim_status == 'pending' %}
+          <h3>Claim Pending</h3>
+          <p class="biz-status"><span class="badge badge--pending">Claim pending review</span></p>
           {% else %}
-          <td>
-            {% for span in row.spans %}
-              {{ span[0] }}–{{ span[1] }}{% if not loop.last %}, {% endif %}
+          <h3>Run This Business?</h3>
+          <p class="muted">{% if g.user is none %}<a href="/login">Sign in</a> to claim the page and keep it up to date.{% else %}This page hasn't been claimed yet.{% endif %}</p>
+          {% endif %}
+        </div>
+        {% endif %}
+
+        <div class="portal-card provenance-box">
+          <h3>Sources</h3>
+          <ul class="biz-sources">
+            {% for g in b.provenance|source_groups %}
+            <li>
+              <p class="biz-sources__who">{{ g.source }} <span class="biz-sources__when">· <time datetime="{{ g.as_of }}">{{ g.as_of|nicedate }}</time></span></p>
+              <p class="biz-sources__what">{{ g.fields|join(', ') }}{% if g.overlay %} · edited by the owner{% endif %}</p>
+            </li>
             {% endfor %}
-            {% if row.exception_note %} <span class="muted">({{ row.exception_note }})</span>{% endif %}
-          </td>
-          {% endif %}
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-    {% else %}
-    <p class="muted">No weekly hours published{% if b.seasonal %} — open {{ b.seasonal.open_from }} to {{ b.seasonal.open_to }} each year{% endif %}.</p>
-    {% endif %}
-    {% if b.seasonal %}
-    <p class="muted">Seasonal: open {{ b.seasonal.open_from }} through {{ b.seasonal.open_to }}.</p>
-    {% endif %}
-    {% if b.hours_note %}<p class="muted">{{ b.hours_note }}</p>{% endif %}
-
-    {% set hprov = [] %}
-    {% for p in b.provenance if p.field == 'hours' %}{% set _ = hprov.append(p) %}{% endfor %}
-    {% if hprov %}
-    <p class="provenance">Hours source: {{ hprov[0].source }} · as of <time datetime="{{ hprov[0].as_of }}">{{ hprov[0].as_of }}</time></p>
-    {% endif %}
+          </ul>
+          {% if b.data_note %}<p class="muted">{{ b.data_note }}</p>{% endif %}
+        </div>
+      </div>
+    </div>
   </section>
 
-  <section class="attributes" aria-label="Access and attributes">
-    <h2>Know before you go</h2>
-    {% if b.attributes %}
-    <table class="attr-table">
-      <tbody>
-        {% for key, val in b.attributes.items() %}
-          {% if key not in ('attributes_as_of', 'attributes_source') and not val is mapping %}
-          <tr><th scope="row">{{ key|replace('_',' ') }}</th><td>{{ val if val is string else val|join(', ') }}</td></tr>
-          {% endif %}
-        {% endfor %}
-      </tbody>
-    </table>
-    {% if b.attributes.attributes_as_of %}
-    <p class="provenance">Attributes as of <time datetime="{{ b.attributes.attributes_as_of }}">{{ b.attributes.attributes_as_of }}</time>
-      {% if b.attributes.attributes_source %}· {{ b.attributes.attributes_source }}{% endif %}</p>
-    {% endif %}
-    {% else %}<p class="muted">No attributes listed.</p>{% endif %}
-  </section>
+  {# ---------------- Manage (owners, residents) ---------------- #}
+  {% if can_manage %}
+  <section class="biz-panel" id="manage" data-panel="manage" aria-labelledby="manage-h">
+    <div class="portal-card claim-zone biz-narrow">
+      <h2 id="manage-h">{% if b.viewer_is_verified_owner %}Edit Your Page{% else %}Help Keep This Page Right{% endif %}</h2>
+      {% if b.claim_status == 'pending' %}<p class="biz-status"><span class="badge badge--pending">Claim pending review</span></p>{% endif %}
 
-  {% if b.owner_content and b.owner_content.text %}
-  <section class="owner-words" aria-label="In the owner's words">
-    <h2>In their own words</h2>
-    {% if b.owner_content.edited %}
-    <p class="provenance">Edited {{ b.owner_content.edited }}{% if b.owner_content.edited_by %} · by {{ b.owner_content.edited_by }}{% endif %}</p>
-    {% endif %}
-    <blockquote>{{ b.owner_content.text }}</blockquote>
-  </section>
-  {% endif %}
-
-  {% if b.updates %}
-  <section class="biz-updates" aria-label="Updates">
-    <h2>Updates</h2>
-    <ul class="stack-list">
-      {% for u in b.updates %}
-      <li>{{ u.text }} <span class="muted·">{{ u.created }}</span></li>
-      {% endfor %}
-    </ul>
-  </section>
-  {% endif %}
-
-  {% if b.shoutouts %}
-  <section class="shoutouts" aria-label="What neighbours say">
-    <h2>Neighbours say</h2>
-    <ul class="stack-list">
-      {% for s in b.shoutouts %}
-      <li>“{{ s.text }}” <span class="muted">— {{ s.created }}</span></li>
-      {% endfor %}
-    </ul>
-  </section>
-  {% endif %}
-
-  <section class="claim-zone" aria-label="Claim and edit">
-    <h2>Claim this page</h2>
-    <p class="muted">Claim status: {{ b.claim_status }}</p>
-
-    {% if b.viewer_is_verified_owner %}
-      <form method="post" action="/edit/{{ b.id }}" class="edit-form">
-        <p><strong>You're the verified owner</strong> — your edits apply live, with your name on the provenance line.</p>
-        <label for="ef-desc">Description</label>
-        <textarea id="ef-desc" name="field_description" rows="3">{{ b.description }}</textarea>
-        <label for="ef-phone">Phone</label>
-        <input id="ef-phone" name="field_phone" value="{{ b.phone or '' }}">
-        <label for="ef-own">Your words on the page</label>
-        <textarea id="ef-own" name="new_value_owner_content.text" rows="3">{{ b.owner_content.text if b.owner_content else '' }}</textarea>
-        <button type="submit">Save live</button>
-      </form>
-    {% elif b.can_suggest_edit %}
-      <details class="suggest-edit">
-        <summary>Suggest an edit</summary>
-        <form method="post" action="/edit/{{ b.id }}">
-          <input type="hidden" name="field" value="description">
-          <label for="space-desc">What should the description say?</label>
-          <textarea id="spu-desc" name="new_value" rows="3">{{ b.description or '' }}</textarea>
-          <label for="se-note">Anything the admins should know</label>
-          <input id="se-note" name="note">
-          <button type="submit">Send suggestion</button>
+      {% if b.viewer_is_verified_owner %}
+        <form method="post" action="/edit/{{ b.id }}" class="edit-form">
+          <p><strong>You're the verified owner.</strong> Your changes go live straight away, with your name on the source line.</p>
+          <label for="ef-desc">Description</label>
+          <textarea id="ef-desc" name="field_description" rows="3">{{ b.description }}</textarea>
+          <label for="ef-phone">Phone</label>
+          <input id="ef-phone" name="field_phone" value="{{ b.phone or '' }}">
+          <label for="ef-own">Your words on the page</label>
+          <textarea id="ef-own" name="new_value_owner_content.text" rows="3">{{ b.owner_content.text if b.owner_content else '' }}</textarea>
+          <button type="submit">Save Changes</button>
         </form>
-      </details>
-    {% elif g.user is none and b.claim_status == 'unclaimed' %}
-      <p class="muted">Run this business? <a href="/login">Sign in</a> to claim the page.</p>
-    {% endif %}
+      {% elif b.can_suggest_edit %}
+        <details class="suggest-edit" open>
+          <summary>Suggest an edit</summary>
+          <form method="post" action="/edit/{{ b.id }}">
+            <input type="hidden" name="field" value="description">
+            <label for="spu-desc">What should the description say?</label>
+            <textarea id="spu-desc" name="new_value" rows="3">{{ b.description or '' }}</textarea>
+            <label for="se-note">Anything the admins should know</label>
+            <input id="se-note" name="note">
+            <button type="submit">Send Suggestion</button>
+          </form>
+        </details>
+      {% endif %}
 
-    {% if b.can_claim %}
-      <details class="claim-form">
-        <summary>Claim this business</summary>
-        <form method="post" action="/claim/{{ b.id }}">
-          <label for="claim-note">How can an admin check it's yours? (phone, licence, anything)</label>
-          <input id="claim-note" name="note">
-          <button type="submit">Send claim</button>
-        </form>
-      </details>
-    {% elif b.claim_status == 'verified' %}
-      <p class="muted">Ownership verified — the owner can edit this page directly.</p>
-    {% endif %}
+      {% if b.can_claim %}
+        <details class="claim-form">
+          <summary>Claim this business</summary>
+          <form method="post" action="/claim/{{ b.id }}">
+            <label for="claim-note">How can an admin check it's yours? (phone, licence, anything)</label>
+            <input id="claim-note" name="note">
+            <button type="submit">Send Claim</button>
+          </form>
+        </details>
+      {% endif %}
+    </div>
   </section>
-
-  <section class="provenance-box" aria-label="Where this page's facts come from">
-    <h2>Where this page's facts come from</h2>
-    <table class="prov-table">
-      <tbody>
-        {% for p in b.provenance %}
-        <tr>
-          <th scope="row">{{ p.field }}</th>
-          <td>{{ p.source }}</td>
-          <td>as of <time datetime="{{ p.as_of }}">{{ p.as_of }}</time>{% if p.overlay %} · <strong>edited by the owner</strong>{% endif %}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-    {% if b.data_note %}<p class="muted">{{ b.data_note }}</p>{% endif %}
-  </section>
+  {% endif %}
 </article>
 {% endblock %}

@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Sign up · Fergie{% endblock %}
 {% block content %}
-<section class="auth-page">
+<section class="auth-page acct-page"><div class="acct-card acct-card--form">
   <h1>Sign up</h1>
   <p class="lede">Make yourself a resident account. No password — this demo stores only what it needs.</p>
   {% if error %}<p class="flash flash--error">{{ error }}</p>{% endif %}
-  <form method="post" action="/signup">
+  <form method="post" action="/signup" class="acct-form">
     <label for="su-name">Display name</label>
     <input id="su-name" name="display_name" required maxlength="60">
     <label for="su-email">Email <span class="muted">(optional)</span></label>
@@ -19,5 +19,6 @@
     </select>
     <button type="submit">Sign up</button>
   </form>
-</section>
+  <p class="acct-alt muted">Already have a demo account? <a href="/login">Sign in</a></p>
+</div></section>
 {% endblock %}

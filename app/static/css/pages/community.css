@@ -1,0 +1,58 @@
+/* Page-group styles: community. Colours only from theme.css tokens. */
+.board-page { padding-top: 1.5rem; padding-bottom: 0.5rem; max-width: 52rem; }
+.board-head h1, .board-post h1, .board-post-form h1 { margin-bottom: 0.4rem; }
+.board-cta { margin: 0 0 0.5rem; }
+
+.board-list, .board-mine { list-style: none; margin: 0; padding: 0; }
+.board-list > li, .board-mine > li { margin: 0 0 14px; }
+.board-list p, .board-mine p { margin: 0 0 0.4rem; }
+.board-list > li > :last-child, .board-mine > li > :last-child { margin-bottom: 0; }
+.mine-pending h2 { font-family: var(--sans); font-size: 1.15rem; margin: 1rem 0 0.7rem; }
+.board-kicker { font-size: 0.9rem; color: var(--text-soft); display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.5rem; }
+.board-kicker .muted { margin: 0; }
+.board-title { font-family: var(--sans); font-size: 1.25rem; font-weight: 700; line-height: 1.3; margin: 0 0 0.4rem; }
+.board-title a { color: var(--text); text-decoration: none; }
+.board-title a:hover { color: var(--primary); text-decoration: underline; }
+.board-excerpt { font-size: 1rem; }
+.board-meta { font-size: 0.92rem; }
+
+/* inline "Copy link" button: looks like a link, not a 44px button */
+.board-page .linklike {
+  display: inline; min-height: 0; padding: 0; border: 0; background: none;
+  color: var(--primary); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer;
+}
+.board-page .linklike:hover { background: none; color: var(--primary-hover); }
+.board-page .linklike:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* the per-reply "Reply" toggle needs JS that is not present; inline reply forms stay visible */
+.board-page .reply-toggle { display: none; }
+
+.board-post .board-body { font-size: 1.1rem; max-width: 42rem; white-space: pre-line; margin: 0.4rem 0 1rem; }
+.board-post > .board-meta { margin: 0 0 0.3rem; }
+.board-back { display: inline-block; margin: 0.6rem 0 0.4rem; font-weight: 600; }
+
+.replies { margin-top: 1.6rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.replies h2 { font-size: 1.5rem; }
+.reply-root, .reply-children { list-style: none; margin: 0; padding: 0; }
+.reply { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; margin: 0 0 10px; }
+.reply p { margin: 0 0 0.3rem; }
+.reply-children { margin-top: 10px; padding-left: 14px; border-left: 3px solid var(--line); }
+.reply-children .reply { background: var(--bg); }
+.reply-meta { font-size: 0.92rem; }
+.replies form.reply-form { margin-top: 0.8rem; }
+.replies form.reply-form h3 { font-size: 1.15rem; margin: 0 0 0.3rem; }
+.replies form.reply-form textarea { min-height: 6rem; margin-bottom: 0.7rem; }
+.replies > form.reply-form { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+
+/* new-post form */
+.board-form { margin-top: 1rem; }
+.board-form label:first-of-type { margin-top: 0; }
+.board-hint { color: var(--text-soft); font-size: 0.92rem; margin: 0.25rem 0 0; }
+.board-form select, .board-form input, .board-form textarea { margin-top: 0; }
+.board-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 1.4rem; }
+.board-post-form .flash ul { margin: 0; padding-left: 1.2rem; }
+
+@media (max-width: 480px) {
+  .board-page { padding-top: 1rem; }
+  .board-actions .btn, .board-actions button { flex: 1 1 100%; }
+  .reply-children { padding-left: 10px; }
+}
