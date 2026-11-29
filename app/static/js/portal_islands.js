@@ -285,17 +285,27 @@
       var form = ev.target.closest && ev.target.closest("form[data-swap]");
       if (!form || !window.fetch || !window.DOMParser) return;
       ev.preventDefault();
-      var sel = form.getAttribute("data-swap");
+      // data-swap can list several selectors; the first must be on both pages.
+      var sels = form.getAttribute("data-swap").split(",").map(function (s) { return s.trim(); }).filter(Boolean);
       var btn = form.querySelector("button[type=submit], button:not([type])");
       if (btn) btn.disabled = true;
       fetch(form.action, { method: "POST", body: new FormData(form), credentials: "same-origin" })
         .then(function (res) { return res.text().then(function (html) { return { url: res.url, html: html }; }); })
         .then(function (r) {
           var doc = new DOMParser().parseFromString(r.html, "text/html");
-          var fresh = doc.querySelector(sel);
-          var old = document.querySelector(sel);
-          if (fresh && old) {
-            old.replaceWith(fresh);
+          if (doc.querySelector(sels[0]) && document.querySelector(sels[0])) {
+            var kept = [];
+            sels.forEach(function (sel) {
+              var fresh = doc.querySelector(sel);
+              var old = document.querySelector(sel);
+              if (!fresh || !old) return;
+              if (old.scrollTop) kept.push([fresh, old.scrollTop]);
+              old.replaceWith(fresh);
+            });
+            document.dispatchEvent(new CustomEvent("fergie:swapped", { detail: { selectors: sels } }));
+            // A list that scrolls inside its own box keeps its place too. This
+            // runs after listeners (like a filter) have shown or hidden rows.
+            kept.forEach(function (k) { k[0].scrollTop = k[1]; });
             var freshFlash = doc.querySelector("[data-flash-bar]");
             if (freshFlash) {
               var prevFlash = document.querySelector("[data-flash-bar]");
@@ -309,6 +319,37 @@
         })
         .catch(function () { form.submit(); });
     });
+  }
+
+  // -- 5b. report a reply in a dialog -----------------------------------------
+  // <a data-report-url> opens #report-dialog. Its form is a data-swap form,
+  // so the comments refresh in place. Without JavaScript the link opens the
+  // report page instead.
+
+  function wireReportDialog() {
+    document.addEventListener("click", function (ev) {
+      var dlg = document.getElementById("report-dialog");
+      if (!dlg || typeof dlg.showModal !== "function") return;
+      var link = ev.target && ev.target.closest && ev.target.closest("[data-report-url]");
+      if (link) {
+        ev.preventDefault();
+        var form = dlg.querySelector("form");
+        form.reset();
+        form.action = link.getAttribute("data-report-url");
+        var btn = form.querySelector("button[type=submit]");
+        if (btn) btn.disabled = false;
+        dlg.showModal();
+        return;
+      }
+      if (ev.target === dlg || (ev.target.closest && ev.target.closest("[data-report-cancel]"))) {
+        dlg.close();
+      }
+    });
+    // capture phase: close the dialog before the swap handler posts the form
+    document.addEventListener("submit", function (ev) {
+      var dlg = ev.target.closest && ev.target.closest("#report-dialog");
+      if (dlg && dlg.open) dlg.close();
+    }, true);
   }
 
   // -- 6. top status notification bar (auto-dismiss + manual close) ----------
@@ -376,6 +417,7 @@
     pageViewBeacon();
     wireRemoveConfirm();
     wireSwapForms();
+    wireReportDialog();
     wireFlashBar();
   }
 

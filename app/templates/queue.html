@@ -6,7 +6,7 @@
   <p class="lede">Nothing goes public until an admin approves it here.</p>
 </section>
 
-<section aria-label="Pending items">
+<section aria-label="Pending items" id="queue-items">
   {% if items %}
   <p class="acct-count">{{ items|length }} waiting for review</p>
   <ul class="stack-list queue-list acct-queue">
@@ -21,16 +21,17 @@
         {% if it.kind == 'event' and it.target_id %} · <a href="/events/{{ it.target_id }}">View Event</a>{% endif %}
       </p>
       {% if it.kind == 'edit' and it.payload and it.payload.fields %}
-      <p class="mono">Proposed: {% for f, v in it.payload.fields.items() %}{{ f }} = “{{ v|string|truncate(80) }}”{% if not loop.last %}, {% endif %}{% endfor %}</p>
+      <p class="mono">Proposed: {% for f, v in it.payload.fields.items() %}{{ f|edit_field }}: “{{ v|edit_value|truncate(80) }}”{% if not loop.last %} · {% endif %}{% endfor %}</p>
       {% endif %}
       {% if it.kind == 'reported_reply' and it.payload and it.payload.snapshot %}
       <p class="muted">Reported reply: “{{ it.payload.snapshot|truncate(200) }}”</p>
+      {% if it.payload.reasons %}<p class="muted"><strong>{{ it.payload.report_count or 1 }} {{ 'report' if (it.payload.report_count or 1) == 1 else 'reports' }}:</strong> {{ it.payload.reasons|report_reasons }}{% if it.reply_hidden %} · Hidden from the board until you decide{% endif %}</p>{% endif %}
       {% endif %}
       <div class="acct-qactions">
-      <form method="post" action="/queue/{{ it.id }}/approve" class="queue-actions">
+      <form method="post" action="/queue/{{ it.id }}/approve" class="queue-actions" data-swap="#queue-items">
         <button type="submit" class="btn btn--approve">{{ (it.kind|queue_labels)[0] }}</button>
       </form>
-      <form method="post" action="/queue/{{ it.id }}/reject" class="queue-actions">
+      <form method="post" action="/queue/{{ it.id }}/reject" class="queue-actions" data-swap="#queue-items">
         <button type="submit" class="btn btn--reject btn--secondary">{{ (it.kind|queue_labels)[1] }}</button>
       </form>
       </div>

@@ -9,7 +9,7 @@
   <p class="lede">Review pending submissions, verify ownership claims, and manage content across Fergie.</p>
 </section>
 
-<dl class="admin-stats" aria-label="Pending summary">
+<dl class="admin-stats" aria-label="Pending summary" id="admin-stats">
   <div class="admin-stat"><dt>Total Pending</dt><dd>{{ items|length }}</dd></div>
   <div class="admin-stat"><dt>Ownership Claims</dt><dd>{{ n_claims }}</dd></div>
   <div class="admin-stat"><dt>Suggested Edits</dt><dd>{{ n_edits }}</dd></div>
@@ -34,7 +34,7 @@
     </ul>
   </div>
 
-  <div class="admin-queue__scroll">
+  <div class="admin-queue__scroll" id="admin-queue-list">
     {% if items %}
     <ul class="stack-list queue-list admin-queue__list">
       {% for it in items %}
@@ -51,18 +51,19 @@
             {% if it.kind == 'event' and it.target_id %} · <a href="/events/{{ it.target_id }}">View Event</a>{% endif %}
           </p>
           {% if it.kind == 'edit' and it.payload and it.payload.fields %}
-          <p class="mono admin-qrow__prop">Proposed: {% for f, v in it.payload.fields.items() %}{{ f }} = “{{ v|string|truncate(80) }}”{% if not loop.last %}, {% endif %}{% endfor %}</p>
+          <p class="mono admin-qrow__prop">Proposed: {% for f, v in it.payload.fields.items() %}{{ f|edit_field }}: “{{ v|edit_value|truncate(80) }}”{% if not loop.last %} · {% endif %}{% endfor %}</p>
           {% endif %}
           {% if it.kind == 'reported_reply' and it.payload and it.payload.snapshot %}
           <p class="muted admin-qrow__prop">Reported reply: “{{ it.payload.snapshot|truncate(200) }}”</p>
+          {% if it.payload.reasons %}<p class="muted admin-qrow__prop"><strong>{{ it.payload.report_count or 1 }} {{ 'report' if (it.payload.report_count or 1) == 1 else 'reports' }}:</strong> {{ it.payload.reasons|report_reasons }}{% if it.reply_hidden %} · Hidden from the board until you decide{% endif %}</p>{% endif %}
           {% endif %}
         </div>
         <div class="acct-qactions">
-          <form method="post" action="/queue/{{ it.id }}/approve" class="queue-actions">
+          <form method="post" action="/queue/{{ it.id }}/approve" class="queue-actions" data-swap="#admin-queue-list, #admin-stats, #admin-plus">
             <input type="hidden" name="next" value="/admin">
             <button type="submit" class="btn btn--small btn--approve">{{ (it.kind|queue_labels)[0] }}</button>
           </form>
-          <form method="post" action="/queue/{{ it.id }}/reject" class="queue-actions">
+          <form method="post" action="/queue/{{ it.id }}/reject" class="queue-actions" data-swap="#admin-queue-list, #admin-stats, #admin-plus">
             <input type="hidden" name="next" value="/admin">
             <button type="submit" class="btn btn--small btn--reject btn--secondary">{{ (it.kind|queue_labels)[1] }}</button>
           </form>
@@ -77,7 +78,7 @@
   </div>
 </section>
 
-<section class="portal-card admin-removed" aria-labelledby="plus-h">
+<section class="portal-card admin-removed" aria-labelledby="plus-h" id="admin-plus">
   <h2 id="plus-h">Fergie Plus</h2>
   {% if billing %}
   <table class="admin-billing">
@@ -99,6 +100,7 @@
   {% endif %}
 </section>
 
+<div id="admin-removed">
 {% if removed %}
 <section class="portal-card admin-removed" aria-labelledby="removed-h">
   <h2 id="removed-h">Removed Listings</h2>
@@ -115,28 +117,35 @@
   </ul>
 </section>
 {% endif %}
+</div>
 
 <script>
 (function () {
   var tabs = document.querySelectorAll("[data-q-filter]");
-  var rows = document.querySelectorAll("[data-q-kind]");
-  var empty = document.querySelector("[data-q-empty]");
   var count = document.querySelector("[data-q-count]");
+  var current = "all";
+  // Rows and the empty note are looked up each time: approving or rejecting
+  // swaps the list in place, and the chosen filter stays applied.
+  function apply() {
+    var shown = 0;
+    document.querySelectorAll("[data-q-kind]").forEach(function (row) {
+      var match = current === "all" || row.getAttribute("data-q-kind") === current;
+      row.hidden = !match;
+      if (match) shown++;
+    });
+    var empty = document.querySelector("[data-q-empty]");
+    if (count) count.textContent = shown + " waiting for review";
+    if (empty) empty.hidden = shown > 0;
+  }
   tabs.forEach(function (btn) {
     btn.addEventListener("click", function () {
-      var kind = btn.getAttribute("data-q-filter");
+      current = btn.getAttribute("data-q-filter");
       tabs.forEach(function (b) { b.removeAttribute("aria-current"); });
       btn.setAttribute("aria-current", "true");
-      var shown = 0;
-      rows.forEach(function (row) {
-        var match = kind === "all" || row.getAttribute("data-q-kind") === kind;
-        row.hidden = !match;
-        if (match) shown++;
-      });
-      if (count) count.textContent = shown + " waiting for review";
-      if (empty) empty.hidden = shown > 0;
+      apply();
     });
   });
+  document.addEventListener("fergie:swapped", apply);
 })();
 </script>
 {% endblock %}

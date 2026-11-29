@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Report a Reply · Community Board · Fergie{% endblock %}
+{% block content %}
+<section class="acct-page">
+  <div class="acct-card report-page">
+    <a class="board-back" href="/board/{{ post.id }}#replies">&larr; Back to the Post</a>
+    <h1 class="page-heading">Report This Reply</h1>
+    <blockquote class="report-quote">
+      <p>{{ reply.text }}</p>
+      <footer>{{ reply_author }}</footer>
+    </blockquote>
+    {% if already %}
+    <p class="flash flash--ok">You've already reported this reply. A moderator will look at it.</p>
+    {% else %}
+    <p class="muted">A moderator will look at it. The person who wrote it won't see who reported it.</p>
+    <form method="post" action="/board/{{ post.id }}/replies/{{ reply.id }}/report" class="report-form">
+      {% include "_report_reasons.html" %}
+      <button type="submit">Send Report</button>
+    </form>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

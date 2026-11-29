@@ -1,0 +1,9 @@
+<fieldset class="report-reasons">
+  <legend class="visually_hidden">Why are you reporting it?</legend>
+  {% for value, label, hint in report_reasons %}
+  <label class="report-reason">
+    <input type="radio" name="reason" value="{{ value }}" required>
+    <span><strong>{{ label }}</strong><span class="report-reason__hint">{{ hint }}</span></span>
+  </label>
+  {% endfor %}
+</fieldset>

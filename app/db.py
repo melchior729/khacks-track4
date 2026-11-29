@@ -487,6 +487,20 @@ class Town:
                     PRIMARY KEY (kind, item_id)
                 )
             """,
+            # One row per person per reported reply; the queue item carries
+            # the running count and reasons for the admin.
+            "reports": """
+                CREATE TABLE IF NOT EXISTS reports (
+                    report_id TEXT PRIMARY KEY,
+                    target_kind TEXT NOT NULL,
+                    target_id TEXT NOT NULL,
+                    post_id TEXT,
+                    reporter_user_id TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE (target_kind, target_id, reporter_user_id)
+                )
+            """,
         }
         for ddl in schema.values():
             self._execute(ddl)
@@ -699,6 +713,115 @@ class Town:
                 "SELECT post_id FROM replies WHERE reply_id = ?", (reply_id,)
             ).fetchone()
         return {"id": reply_id, "post_id": row["post_id"]} if row else None
+
+    # -- reports on replies ----------------------------------------------------
+
+    def reply_detail(self, reply_id: str) -> "dict | None":
+        """A seed or site reply with its current status, whatever that is."""
+        decided = self.statuses("reply")
+        for r in self.seed_replies:
+            if r.get("id") == reply_id:
+                return {
+                    "id": reply_id,
+                    "post_id": r.get("post_id"),
+                    "author_user_id": r.get("author_user_id"),
+                    "text": r.get("text"),
+                    "status": decided.get(reply_id) or r.get("status"),
+                    "seed": True,
+                }
+        with self._lock:
+            row = self._dbh.execute(
+                "SELECT * FROM replies WHERE reply_id = ?", (reply_id,)
+            ).fetchone()
+        if not row:
+            return None
+        return {
+            "id": reply_id,
+            "post_id": row["post_id"],
+            "author_user_id": row["author_user_id"],
+            "text": row["text"],
+            "status": row["status"],
+            "seed": False,
+        }
+
+    def reported_reply_ids(self, user_id: str | None, post_id: str) -> set[str]:
+        """Replies on this post that this person has already reported."""
+        if not user_id:
+            return set()
+        with self._lock:
+            rows = self._dbh.execute(
+                "SELECT target_id FROM reports WHERE target_kind = 'reply' "
+                "AND reporter_user_id = ? AND post_id = ?",
+                (user_id, post_id),
+            ).fetchall()
+        return {r["target_id"] for r in rows}
+
+    def pending_queue_item(self, kind: str, target_id: str) -> "dict | None":
+        with self._lock:
+            row = self._dbh.execute(
+                "SELECT * FROM queue_items WHERE kind = ? AND target_id = ? "
+                "AND status = 'pending' ORDER BY created_at ASC LIMIT 1",
+                (kind, target_id),
+            ).fetchone()
+        return self._queue_rows_to_dicts([row])[0] if row else None
+
+    def report_reply(
+        self,
+        reply: dict,
+        reporter_user_id: str,
+        reason: str,
+        hide_after: int,
+        hide_now: "set[str]",
+    ) -> dict:
+        """Record one person's report of a reply.
+
+        One report per person per reply. Reports gather on a single pending
+        "reported_reply" queue item (the seed's own items included), and the
+        reply is hidden until an admin decides once ``hide_after`` different
+        people report it, or at once for a reason in ``hide_now``.
+        Returns {"duplicate", "count", "hidden"}.
+        """
+        with self._lock:
+            cur = self._execute(
+                "INSERT OR IGNORE INTO reports (report_id, target_kind, target_id, "
+                "post_id, reporter_user_id, reason, created_at) VALUES (?,?,?,?,?,?,?)",
+                (self.next_id("rpt"), "reply", reply["id"], reply.get("post_id"),
+                 reporter_user_id, reason, now_iso()),
+            )
+            if cur.rowcount == 0:
+                return {"duplicate": True, "count": None, "hidden": False}
+            item = self.pending_queue_item("reported_reply", reply["id"])
+            payload = dict((item or {}).get("payload") or {}) or {
+                "post_id": reply.get("post_id"),
+                "reply_id": reply["id"],
+                "snapshot": reply.get("text"),
+            }
+            reasons = dict(payload.get("reasons") or {})
+            reasons[reason] = int(reasons.get(reason) or 0) + 1
+            payload["reasons"] = reasons
+            payload["report_count"] = int(payload.get("report_count") or 0) + 1
+            hide = reply.get("status") in ("approved", "visible") and (
+                reason in hide_now or payload["report_count"] >= hide_after
+            )
+            if hide:
+                payload["hidden"] = True
+            if item:
+                self._execute(
+                    "UPDATE queue_items SET payload_json = ? WHERE queue_id = ?",
+                    (json.dumps(payload), item["id"]),
+                )
+                self._commit()
+            else:
+                self.add_queue_item(
+                    kind="reported_reply",
+                    target_id=reply["id"],
+                    submitted_by=reporter_user_id,
+                    note="Reply reported by a resident",
+                    payload=payload,
+                )
+            if hide:
+                self.set_reply_status(reply["id"], "hidden_pending_review")
+            return {"duplicate": False, "count": payload["report_count"], "hidden": hide}
 
     def create_reply(
         self,
@@ -1620,7 +1743,8 @@ def open_now(business: dict, now: datetime | None = None) -> dict:
     base = {"checked_at": checked_at}
     if (business.get("status") or "open") != "open":
         return {**base, "open": False,
-                "status_line": f"Permanently or temporarily not open ({business.get('status')})"}
+                "status_line": "Permanently closed" if business.get("status") == "closed"
+                else f"Not open ({business.get('status')})"}
     if not business.get("hours"):
         # No published hours: seasonal still bounds the answer when present.
         if business.get("seasonal") and not within_seasonal(business, today):

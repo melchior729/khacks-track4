@@ -19,9 +19,14 @@
   <h1>{{ post.title }}</h1>
   <div class="muted board-meta">Posted by <strong>{{ post.author_name }}</strong>{% if g.user and 'admin' in g.user.roles %} · <form method="post" action="/board/{{ post.id }}/remove" class="admin-remove-form"><button type="submit" class="admin-remove" data-confirm="Do you want to remove this post? It disappears from the board for everyone.">Remove Post</button></form>{% endif %}</div>
   <p class="board-body">{{ post.body }}</p>
-  {% for link in post.links or [] %}
-    <p><a href="{{ link }}" target="_blank" rel="noopener">{{ link }}</a></p>
-  {% endfor %}
+  {% if post.link_items %}
+  <ul class="board-links">
+    {% for link in post.link_items %}
+    <li><span class="board-links__kind">{{ link.kind }}</span>
+      <a href="{{ link.href }}"{% if link.external %} target="_blank" rel="noopener nofollow"{% endif %}>{{ link.label }}</a></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
 
   {% if post.status == 'approved' %}
   <div class="board-card__actions board-post__actions">
@@ -40,7 +45,7 @@
   <p class="flash flash--ok">Your post is awaiting review. Only you and the admins can see it until it's approved.</p>
   {% endif %}
 
-  <section class="replies" aria-label="Comments">
+  <section class="replies" id="replies" aria-label="Comments">
     <h2>{{ reply_author|length }} {{ 'Comment' if reply_author|length == 1 else 'Comments' }}</h2>
 
     {% if g.user %}
@@ -59,11 +64,11 @@
     {% if reply_tree %}
       {% macro render_reply(r, children) %}
         {%- set who = reply_author.get(r.id, 'A neighbour') -%}
-        <li class="reply reply--depth-{{ r.depth }}">
+        <li class="reply reply--depth-{{ r.depth }}" id="r-{{ r.id }}">
           <div class="reply__row">
             <span class="reply__avatar" aria-hidden="true">{{ (who[:1] or '?')|upper }}</span>
             <div class="reply__body">
-              <div class="reply__meta"><strong>{{ who }}</strong> · <time datetime="{{ r.created }}">{{ r.created|nicedatetime }}</time>{% if g.user and 'admin' in g.user.roles %} · <form method="post" action="/board/{{ post.id }}/replies/{{ r.id }}/remove" class="admin-remove-form"><button type="submit" class="admin-remove" data-confirm="Do you want to remove this reply?">Remove</button></form>{% endif %}</div>
+              <div class="reply__meta"><strong>{{ who }}</strong> · <time datetime="{{ r.created }}">{{ r.created|nicedatetime }}</time>{% if g.user and 'admin' in g.user.roles %} · <form method="post" action="/board/{{ post.id }}/replies/{{ r.id }}/remove" class="admin-remove-form"><button type="submit" class="admin-remove" data-confirm="Do you want to remove this reply?">Remove</button></form>{% endif %}{% if can_report and r.author_user_id != g.user.id %} · {% if r.id in my_reports %}<span class="reply-report reply-report--done">Reported</span>{% else %}<a class="reply-report" href="/board/{{ post.id }}/replies/{{ r.id }}/report" data-report-url="/board/{{ post.id }}/replies/{{ r.id }}/report">Report</a>{% endif %}{% endif %}</div>
               <p class="reply__text">{{ r.text }}</p>
               {% if r.depth < 2 %}
                 {% if g.user %}
@@ -98,5 +103,19 @@
       <p class="muted">No comments yet.</p>
     {% endif %}
   </section>
+
+  {% if can_report %}
+  <dialog class="confirm-dialog report-dialog" id="report-dialog" aria-labelledby="report-dialog-title">
+    <form method="post" action="" data-swap="#replies" class="report-form">
+      <h2 class="confirm-dialog__title" id="report-dialog-title">Report This Reply</h2>
+      <p class="confirm-dialog__msg">A moderator will look at it. The person who wrote it won't see who reported it.</p>
+      {% include "_report_reasons.html" %}
+      <div class="confirm-dialog__actions">
+        <button type="button" class="btn btn--secondary btn--small" data-report-cancel>Cancel</button>
+        <button type="submit" class="btn btn--small">Send Report</button>
+      </div>
+    </form>
+  </dialog>
+  {% endif %}
 </article>
 {% endblock %}

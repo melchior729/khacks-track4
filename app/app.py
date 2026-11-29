@@ -1147,6 +1147,37 @@ def field_label(value):
     return _FIELD_LABELS.get(value) or sentence(str(value).replace("_", " "))
 
 
+_DAY_KEY_NAMES = {"mon": "Monday", "tue": "Tuesday", "wed": "Wednesday", "thu": "Thursday",
+              "fri": "Friday", "sat": "Saturday", "sun": "Sunday"}
+
+
+@app.template_filter("edit_field")
+def edit_field(value):
+    """A suggested edit's field as an admin should read it: 'hours.mon' -> 'Monday Hours'."""
+    head, _, tail = str(value).partition(".")
+    if head == "hours" and tail in _DAY_KEY_NAMES:
+        return f"{_DAY_KEY_NAMES[tail]} Hours"
+    label = titlecase(field_label(head))
+    return f"{label}: {titlecase(tail.replace('_', ' '))}" if tail else label
+
+
+@app.template_filter("edit_value")
+def edit_value(value):
+    """A proposed value the way the site shows it: hours spans as '11:30 am to 9 pm',
+    no spans as 'Closed', a week of hours day by day. Never raw lists or dicts."""
+    if isinstance(value, dict):
+        return "; ".join(f"{_DAY_KEY_NAMES.get(k, titlecase(str(k)))} {edit_value(v)}" for k, v in value.items())
+    if isinstance(value, (list, tuple)):
+        if not value:
+            return "Closed"
+        if all(isinstance(s, (list, tuple)) and len(s) == 2 for s in value):
+            return ", ".join(f"{_clock(str(a))} to {_clock(str(b))}" for a, b in value)
+        return ", ".join(edit_value(v) for v in value)
+    if value is None or value == "":
+        return "Left blank"
+    return str(value)
+
+
 DIRECTORY_PAGE_SIZES = (20, 50, 100)
 
 
@@ -1708,6 +1739,35 @@ def _author_name(post: dict) -> str:
     return (user or {}).get("display_name") or "A neighbour"
 
 
+def _post_links(post: dict) -> list[dict]:
+    """Turn a post's links into {kind, label, href, external}. Seed links name
+    an event, business, notice or place; links typed by a resident are web
+    addresses, and only http(s) ones are shown."""
+    out = []
+    for link in post.get("links") or []:
+        if isinstance(link, str):
+            url = link.strip()
+            if url.lower().startswith(("http://", "https://")):
+                out.append({"kind": "Link", "label": url, "href": url, "external": True})
+            continue
+        if not isinstance(link, dict):
+            continue
+        kind, lid = link.get("kind"), str(link.get("id") or "")
+        if kind == "event" and (e := town.get_event(lid)):
+            out.append({"kind": "Event", "label": e.get("title") or e.get("name"), "href": f"/events/{lid}", "external": False})
+        elif kind == "business" and (b := town.get_business(lid)):
+            out.append({"kind": "Business", "label": b.get("name"), "href": f"/business/{lid}", "external": False})
+        elif kind == "notice" and (n := town.get_notice(lid)):
+            out.append({"kind": "Town Notice", "label": n.get("title"), "href": f"/notices/{lid}", "external": False})
+        elif kind == "place":
+            place = next((p for p in (town.town or {}).get("places") or [] if p.get("id") == lid), None)
+            geo = (place or {}).get("geo") or {}
+            if place and geo.get("lat") is not None:
+                out.append({"kind": "Place", "label": place.get("name"), "external": True,
+                            "href": f"https://www.openstreetmap.org/?mlat={geo['lat']}&mlon={geo['lon']}#map=17/{geo['lat']}/{geo['lon']}"})
+    return [l for l in out if l["label"]]
+
+
 @app.get("/board/<post_id>")
 def board_post_page(post_id: str):
     post = town.get_post(post_id)
@@ -1737,6 +1797,7 @@ def board_post_page(post_id: str):
         **post,
         "author_name": author_name,
         "kind_label": kinds_map.get(post.get("kind"), titlecase(str(post.get("kind") or "").replace("_", " "))),
+        "link_items": _post_links(post),
     }
     post_jsonld = (
         to_jsonld_script(board_post_jsonld(post_ctx, request.base_url, author_name=author_name))
@@ -1751,7 +1812,93 @@ def board_post_page(post_id: str):
         reply_author={rid: _author_name(r) for rid, r in reply_by_id.items()},
         jsonld=post_jsonld,
         mine_pending=mine_pending,
+        my_reports=town.reported_reply_ids((g.user or {}).get("id"), post_id),
+        can_report=_can_report(),
+        report_reasons=REPORT_REASONS,
     )
+
+
+# -- reporting a reply ----------------------------------------------------------
+# Any signed-in resident can report a reply once. Reports gather on one queue
+# item for the admin. A reply is hidden until an admin decides once three
+# different people report it, or at once when someone says it exposes
+# personal information: a wrong hide for an hour costs less than a phone
+# number left up overnight.
+
+REPORT_REASONS = [
+    ("spam", "Spam", "Ads, scams or junk"),
+    ("off_topic", "Off Topic", "Not about this post"),
+    ("unkind", "Unkind", "Rude, hurtful or a personal attack"),
+    ("personal_info", "Personal Info", "Someone's phone, address or private details. Hidden right away."),
+    ("wrong_info", "Wrong Info", "Something that isn't true"),
+]
+REPORT_HIDE_AFTER = 3
+REPORT_HIDE_NOW = {"personal_info"}
+
+
+def _can_report() -> bool:
+    """Residents report; admins remove directly instead."""
+    return bool(g.user) and has_role("resident") and not has_role("admin")
+
+
+@app.template_filter("report_reasons")
+def report_reasons_label(reasons) -> str:
+    """{"unkind": 2, "spam": 1} as "Unkind (2), Spam (1)"."""
+    names = {value: label for value, label, _ in REPORT_REASONS}
+    if isinstance(reasons, dict):
+        items = sorted(reasons.items(), key=lambda kv: -int(kv[1] or 0))
+        return ", ".join(f"{names.get(k, titlecase(k.replace('_', ' ')))} ({v})" for k, v in items)
+    if isinstance(reasons, (list, tuple)):
+        return ", ".join(names.get(k, titlecase(str(k).replace("_", " "))) for k in reasons)
+    return ""
+
+
+def _reportable_reply(post_id: str, reply_id: str) -> dict:
+    """The reply if it is up on an approved post, else 404."""
+    post = town.get_post(post_id)
+    reply = town.reply_detail(reply_id)
+    if (not post or post.get("status") != "approved" or not reply
+            or reply["post_id"] != post_id or reply["status"] not in ("approved", "visible")):
+        abort(404)
+    return reply
+
+
+@app.get("/board/<post_id>/replies/<reply_id>/report")
+@require_role("resident", friendly="Only resident accounts can report replies.")
+def board_reply_report_form(post_id: str, reply_id: str):
+    """Report form without JavaScript; with it, the post page opens a dialog."""
+    reply = _reportable_reply(post_id, reply_id)
+    return render_template(
+        "report_reply.html",
+        post=town.get_post(post_id),
+        reply=reply,
+        reply_author=_author_name(reply),
+        report_reasons=REPORT_REASONS,
+        already=reply_id in town.reported_reply_ids(g.user["id"], post_id),
+    )
+
+
+@app.post("/board/<post_id>/replies/<reply_id>/report")
+@require_role("resident", friendly="Only resident accounts can report replies.")
+def board_reply_report(post_id: str, reply_id: str):
+    reply = _reportable_reply(post_id, reply_id)
+    back = url_for("board_post_page", post_id=post_id) + "#replies"
+    if reply.get("author_user_id") == g.user["id"]:
+        flash("You can't report your own reply.", "error")
+        return redirect(back)
+    reason = request.form.get("reason") or ""
+    if reason not in {value for value, _, _ in REPORT_REASONS}:
+        flash("Pick a reason for the report.", "error")
+        return redirect(back)
+    result = town.report_reply(reply, g.user["id"], reason,
+                               hide_after=REPORT_HIDE_AFTER, hide_now=REPORT_HIDE_NOW)
+    if result["duplicate"]:
+        flash("You've already reported this reply. A moderator will look at it.", "ok")
+    elif result["hidden"]:
+        flash("Thanks. The reply is hidden until a moderator reviews it.", "ok")
+    else:
+        flash("Thanks. A moderator will look at this reply.", "ok")
+    return redirect(back)
 
 
 @app.get("/board/post")
@@ -2090,6 +2237,11 @@ def _queue_post_id(item: dict) -> str | None:
     return None
 
 
+def _reply_hidden(reply_id: str | None) -> bool:
+    reply = town.reply_detail(reply_id) if reply_id else None
+    return bool(reply) and reply["status"] == "hidden_pending_review"
+
+
 def _decorated_queue_items() -> list[dict]:
     items = town.pending_queue_items()
     return [
@@ -2100,6 +2252,7 @@ def _decorated_queue_items() -> list[dict]:
             "post_id": _queue_post_id(it),
             "group": QUEUE_GROUPS.get(it.get("kind"), it.get("kind")),
             "user_from_token": None,
+            "reply_hidden": it.get("kind") == "reported_reply" and _reply_hidden(it.get("target_id")),
         }
         for it in items
     ]
@@ -2126,7 +2279,7 @@ def queue_decide(queue_id: str, decision: str):
         flash("That item isn't pending anymore.", "error")
         return redirect(dest)
     _apply_queue_decision(updated, status, g.user["id"])
-    flash(QUEUE_DONE.get((updated["kind"], decision)) or f"{queue_kind_label(updated['kind'])} {decision}d.", "ok")
+    flash(QUEUE_DONE.get((updated["kind"], decision)) or f"{queue_kind_label(updated['kind'])} {status}.", "ok")
     return redirect(dest)
 
 
@@ -2179,6 +2332,11 @@ def _apply_queue_decision(item: dict, status: str, reviewer_id: str) -> None:
     elif kind == "reported_reply":
         if approved and target:  # the report is upheld: the reply comes down
             town.set_reply_status(target, "removed", reviewer_id)
+        elif target and town.statuses("reply").get(target) == "hidden_pending_review":
+            # Kept: a reply that reports hid comes back up.
+            reply = town.reply_detail(target)
+            if reply:
+                town.set_reply_status(target, "visible" if reply["seed"] else "approved", reviewer_id)
     elif kind == "comment":
         town.set_business_comment_status(target, status, reviewer_id)
     elif kind == "event":
