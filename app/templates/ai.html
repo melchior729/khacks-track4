@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% block title %}Use Fergie With Your AI · Fergie{% endblock %}
+{% block head_extra %}
+<link rel="stylesheet" href="/static/css/pages/mcp.css">
+<script src="/static/js/ai.js" defer></script>
+{% endblock %}
+{%- macro copy_button(target, aria_label=None) -%}
+<button type="button" class="mcp-copy" data-copy-target="{{ target }}" {% if aria_label %}aria-label="{{ aria_label }}"{% else %}aria-describedby="{{ target }}"{% endif %} hidden>Copy</button>
+{%- endmacro -%}
+{%- macro code_block(id, label, text) -%}
+<div class="mcp-code">
+  <div class="mcp-code__bar">
+    <span class="mcp-code__label">{{ label }}</span>
+    {{ copy_button(id, 'Copy ' ~ label ~ ' snippet') }}
+  </div>
+  <pre><code id="{{ id }}">{{ text }}</code></pre>
+</div>
+{%- endmacro -%}
+{% block content %}
+<div class="mcp-page">
+  <h1 class="page-heading">Use Fergie With Your AI</h1>
+  <p class="lede">Connect Claude or another AI app to Fergie so it can look up hours, events and notices for you, with links back here.</p>
+
+  <section aria-labelledby="mcp-how">
+    <h2 id="mcp-how">How It Works</h2>
+    <p>Fergie supports MCP, an open standard that lets an AI app look things up in a website's data directly instead of guessing.
+       The connection only reads: your AI can find businesses, events, notices and community board posts, but it can't change anything.
+       Every answer comes with a link to the Fergie page it came from, so you can check it.</p>
+  </section>
+
+  <section aria-labelledby="mcp-connect">
+    <h2 id="mcp-connect">Connect Your AI</h2>
+    <div class="mcp-address">
+      <p class="mcp-address__label">Fergie's Server Address</p>
+      <div class="mcp-address__row">
+        <code class="mcp-address__url" id="mcp-url">{{ mcp_url }}</code>
+        <button type="button" class="btn" data-copy-target="mcp-url" aria-describedby="mcp-url" hidden>Copy</button>
+      </div>
+    </div>
+
+    <div class="mcp-apps" data-mcp-tabs>
+      <div class="mcp-seg" role="tablist" aria-label="Choose Your AI App" hidden>
+        <button type="button" role="tab" id="mcp-tab-claude" aria-controls="mcp-app-claude" aria-selected="true">Claude</button>
+        <button type="button" role="tab" id="mcp-tab-claude-code" aria-controls="mcp-app-claude-code" aria-selected="false" tabindex="-1">Claude Code</button>
+        <button type="button" role="tab" id="mcp-tab-cursor" aria-controls="mcp-app-cursor" aria-selected="false" tabindex="-1">Cursor</button>
+        <button type="button" role="tab" id="mcp-tab-vscode" aria-controls="mcp-app-vscode" aria-selected="false" tabindex="-1">VS Code</button>
+      </div>
+
+      <div class="mcp-panel" id="mcp-app-claude" data-mcp-panel>
+        <h3 class="mcp-panel__title">Claude</h3>
+        <p class="mcp-panel__where">On claude.ai or in the Claude desktop app:</p>
+        <ol class="mcp-steps">
+          <li>Open <strong>Settings</strong>, then <strong>Connectors</strong>.</li>
+          <li>Choose <strong>Add custom connector</strong>.</li>
+          <li>Name it Fergie and paste the server address above. No sign-in needed.</li>
+        </ol>
+      </div>
+
+      <div class="mcp-panel" id="mcp-app-claude-code" data-mcp-panel>
+        <h3 class="mcp-panel__title">Claude Code</h3>
+        <p class="mcp-panel__where">Run this in a terminal:</p>
+        {{ code_block('mcp-snippet-claude-code', 'Terminal', 'claude mcp add --transport http fergie ' ~ mcp_url) }}
+      </div>
+
+      <div class="mcp-panel" id="mcp-app-cursor" data-mcp-panel>
+        <h3 class="mcp-panel__title">Cursor</h3>
+        <p class="mcp-panel__where">Add this to <code>~/.cursor/mcp.json</code>. If the file already lists servers, add the <code>fergie</code> entry next to them.</p>
+        {{ code_block('mcp-snippet-cursor', '~/.cursor/mcp.json', '{\n  "mcpServers": {\n    "fergie": {\n      "url": "' ~ mcp_url ~ '"\n    }\n  }\n}') }}
+      </div>
+
+      <div class="mcp-panel" id="mcp-app-vscode" data-mcp-panel>
+        <h3 class="mcp-panel__title">VS Code</h3>
+        <p class="mcp-panel__where">Add this to <code>.vscode/mcp.json</code> in your project. If the file already lists servers, add the <code>fergie</code> entry next to them.</p>
+        {{ code_block('mcp-snippet-vscode', '.vscode/mcp.json', '{\n  "servers": {\n    "fergie": {\n      "type": "http",\n      "url": "' ~ mcp_url ~ '"\n    }\n  }\n}') }}
+      </div>
+    </div>
+    <p class="mcp-other">Any other app that supports MCP over HTTP can use the same address.</p>
+  </section>
+
+  <section aria-labelledby="mcp-ask">
+    <h2 id="mcp-ask">Things to Ask</h2>
+    {%- set prompt_groups = [
+      ('For Residents and Visitors', 'res', [
+        "What's open in Fergie right now?",
+        "Plan a free Saturday in Fergie for a family with young kids.",
+        "Are any roads closed downtown this week?",
+        "Has anyone found a lost dog near Mill Pond?",
+      ]),
+      ('For Business Owners', 'biz', [
+        "Read the Fergie listing for my business, Bannock Bakehouse. Is anything missing or out of date?",
+        "Which Fergie events in the next month could I tie a deal to?",
+        "Search Fergie for bakeries. Where does Bannock Bakehouse show up, and why?",
+      ]),
+    ] %}
+    {% for title, key, prompts in prompt_groups %}
+    <h3>{{ title }}</h3>
+    <ul class="mcp-prompts">
+      {% for p in prompts %}
+      <li class="mcp-prompt">
+        <span class="mcp-prompt__text" id="mcp-prompt-{{ key }}-{{ loop.index }}">{{ p }}</span>
+        {{ copy_button('mcp-prompt-' ~ key ~ '-' ~ loop.index) }}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endfor %}
+  </section>
+
+  <section aria-labelledby="mcp-scope">
+    <h2 id="mcp-scope">What Your AI Can and Can't See</h2>
+    <div class="mcp-scope">
+      <div class="mcp-scope__cols">
+        <div class="mcp-scope__col mcp-scope__col--yes">
+          <h3>Can See</h3>
+          <ul class="mcp-scope__list">
+            {% for item in manifest.exposed %}
+            <li><svg class="mcp-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>{{ item }}</span></li>
+            {% endfor %}
+          </ul>
+        </div>
+        <div class="mcp-scope__col mcp-scope__col--no">
+          <h3>Can't See</h3>
+          <ul class="mcp-scope__list">
+            {% for item in manifest.never_exposed %}
+            <li><svg class="mcp-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg><span>{{ item }}</span></li>
+            {% endfor %}
+          </ul>
+        </div>
+      </div>
+      <div class="mcp-scope__foot">
+        {% if manifest.read_only %}<p><strong>Read-Only.</strong> An AI connected to Fergie can't post, edit anything or see anyone's account.</p>{% endif %}
+        <p><strong>Fair Ordering.</strong> {{ manifest.fairness }}</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="mcp-more" aria-label="Reference">
+    <details class="mcp-details">
+      <summary>Tools</summary>
+      <div class="mcp-details__body">
+        <p class="muted">Your AI picks the right tool on its own. You never need to name one.</p>
+        <dl class="mcp-tools">
+          {% for t in tools %}
+          {%- set props = t.inputSchema.get('properties', {}) -%}
+          {%- set required = t.inputSchema.get('required', []) -%}
+          <div class="mcp-tool">
+            <dt><code>{{ t.name }}</code></dt>
+            <dd>{{ t.description }}</dd>
+            <dd class="mcp-tool__params">
+              {%- if props -%}
+              Parameters: {% for p in props %}<code>{{ p }}</code>{% if p in required %} (required){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}
+              {%- else -%}
+              No parameters.
+              {%- endif -%}
+            </dd>
+          </div>
+          {% endfor %}
+        </dl>
+      </div>
+    </details>
+
+    <details class="mcp-details">
+      <summary>For Developers</summary>
+      <div class="mcp-details__body">
+        <p>To run Fergie's MCP server locally over stdio, run this from the repo root:</p>
+        {{ code_block('mcp-snippet-stdio', 'Terminal', 'python -m app.mcp_server') }}
+        <p>The HTTP endpoint is stateless: JSON-RPC requests over <code>POST</code> to <code>{{ mcp_url }}</code>, with JSON responses and no sessions.</p>
+        <p>Claude on the web and in the desktop app connects to custom connectors over the internet, so it needs a public address rather than a local one. Claude Code, Cursor and VS Code run on your computer and can use a local address.</p>
+      </div>
+    </details>
+  </section>
+
+  <p class="mcp-closing">Prefer to ask here? Try <a href="/#ask">Ask Fergie</a> on the home page.</p>
+  <p class="visually_hidden" aria-live="polite" data-mcp-live></p>
+</div>
+{% endblock %}

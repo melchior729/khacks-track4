@@ -15,8 +15,8 @@ import sys
 from pathlib import Path
 from typing import Any, TextIO
 
-SUPPORTED_PROTOCOL_VERSIONS: tuple[str, ...] = ("2025-03-26", "2024-11-05")
-DEFAULT_PROTOCOL_VERSION: str = "2025-03-26"
+SUPPORTED_PROTOCOL_VERSIONS: tuple[str, ...] = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
+DEFAULT_PROTOCOL_VERSION: str = "2025-06-18"
 
 SERVER_INFO: dict[str, str] = {
     "name": "fergie-town-portal",
@@ -65,83 +65,6 @@ RESOURCES_SPEC: list[dict[str, str]] = [
     },
 ]
 
-# Fallback tool catalog used only if app.public_slice is unavailable (e.g. isolated unit tests).
-_FALLBACK_TOOLS_SPEC: list[dict[str, Any]] = [
-    {
-        "name": "get_town_info",
-        "description": "Get overview metadata, categories, and public counts for Fergie, Ontario.",
-        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
-    },
-    {
-        "name": "search_businesses",
-        "description": "Search public local businesses in Fergie by keyword, category, or open-now status.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "q": {"type": "string", "description": "Search query (name, subcategory, services)."},
-                "category": {"type": "string", "description": "Category slug (e.g. food-drink, shopping)."},
-                "open_now": {"type": "boolean", "description": "Filter to businesses currently open."},
-                "limit": {"type": "integer", "description": "Maximum results to return."},
-            },
-        },
-    },
-    {
-        "name": "get_business",
-        "description": "Get full public details, weekly hours, live open status, and provenance for a single business.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "business_id": {"type": "string", "description": "Business identifier."},
-            },
-            "required": ["business_id"],
-        },
-    },
-    {
-        "name": "list_upcoming_events",
-        "description": "List upcoming public town and community events in Fergie.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "days": {"type": "integer", "description": "Number of days ahead to include."},
-                "free_only": {"type": "boolean", "description": "Only return free events."},
-                "q": {"type": "string", "description": "Optional search keyword."},
-            },
-        },
-    },
-    {
-        "name": "list_town_notices",
-        "description": "List active municipal notices, road closures, and service alerts in Fergie.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "q": {"type": "string", "description": "Optional search keyword."},
-            },
-        },
-    },
-    {
-        "name": "search_community_board",
-        "description": "Search moderator-approved posts on the Fergie community board.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "q": {"type": "string", "description": "Search query."},
-                "kind": {"type": "string", "description": "Optional board post kind (e.g. lost_found, general)."},
-            },
-        },
-    },
-    {
-        "name": "get_board_post",
-        "description": "Get a single moderator-approved community board post and its approved replies.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "post_id": {"type": "string", "description": "Community board post identifier."},
-            },
-            "required": ["post_id"],
-        },
-    },
-]
-
 # JSON-RPC 2.0 & MCP error codes
 PARSE_ERROR = -32700
 INVALID_REQUEST = -32600
@@ -184,17 +107,7 @@ def _jsonrpc_error(
 
 
 def _get_tools_spec(public_slice: Any) -> list[dict[str, Any]]:
-    slice_spec = getattr(public_slice, "TOOLS_SPEC", None)
-    if isinstance(slice_spec, (list, tuple)):
-        return list(slice_spec)
-    try:
-        from app.public_slice import TOOLS_SPEC as module_tools_spec
-
-        if isinstance(module_tools_spec, (list, tuple)):
-            return list(module_tools_spec)
-    except ImportError:
-        pass
-    return list(_FALLBACK_TOOLS_SPEC)
+    return list(public_slice.TOOLS_SPEC)
 
 
 def _annotate_tool(tool: dict[str, Any]) -> dict[str, Any]:

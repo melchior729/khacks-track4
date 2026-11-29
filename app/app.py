@@ -26,10 +26,16 @@ from flask import (
     url_for,
 )
 import itsdangerous
+from werkzeug.middleware.proxy_fix import ProxyFix
 
+from app.ask_fergie import ask_fergie, load_dotenv_if_present
 from app.db import SEED_TODAY, Town, now_iso, today_iso, parse_seed_ts
+from app.mcp_server import handle_mcp_request
+from app.public_slice import TOOLS_SPEC, PublicSlice
 import app.search as search_mod
 from app.structured_data import business_jsonld, event_jsonld, to_jsonld_script, website_jsonld
+
+load_dotenv_if_present()  # local .env (git-ignored); real env vars win
 
 # ---------------------------------------------------------------------------
 # App + config (no secrets in the repo: FERGIE_SECRET env, dev fallback)
@@ -41,6 +47,8 @@ SECRET_FALLBACK = "fergie-dev-secret-not-for-prod"
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ.get("FERGIE_SECRET") or SECRET_FALLBACK
 app.config["MAX_CONTENT_LENGTH"] = 1 * 1024 * 1024  # 1 MB posts max
+# Behind one hosting proxy: trust its X-Forwarded-* so absolute URLs are https.
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
 DATA_DIR = os.path.join(BASE_DIR, "data")
 MANIFEST_PATH = os.path.join(DATA_DIR, "manifest.json")
@@ -1947,6 +1955,7 @@ def sitemap_xml():
         f"{root}/board",
         f"{root}/notices",
         f"{root}/explore",
+        f"{root}/ai",
     ]
     for bid in sorted(town.businesses):
         urls.append(f"{root}/business/{bid}")
@@ -1981,6 +1990,8 @@ def llms_txt():
         f"- [Town Notices]({root}/notices)",
         f"- [Community Board]({root}/board)",
         f"- [Search API (JSON)]({root}/api/search?q=): Search businesses, events, notices, and board posts",
+        f"- [MCP Server]({root}/mcp): Model Context Protocol over HTTP (POST, stateless JSON-RPC). Read-only tools for businesses, live hours, events, notices and approved board posts",
+        f"- [Use Fergie With Your AI]({root}/ai): How to connect Claude, Claude Code, Cursor or VS Code to the MCP server",
         f"- [Sitemap (XML)]({root}/sitemap.xml)",
         f"- [Data Manifest (JSON)]({root}/data/manifest)",
         "",
@@ -1992,6 +2003,75 @@ def llms_txt():
     lines.append("## Structured Data")
     lines.append("Every business page embeds Schema.org JSON-LD (`LocalBusiness` subtypes with `OpeningHoursSpecification`, `PostalAddress`, `GeoCoordinates`, and `Offer` deals). Every event page embeds Schema.org `Event` JSON-LD.")
     return Response("\n".join(lines) + "\n", mimetype="text/plain; charset=utf-8")
+
+
+# ---------------------------------------------------------------------------
+# AI access: an MCP server and Ask Fergie, both over the read-only public slice
+# ---------------------------------------------------------------------------
+
+
+@app.post("/mcp")
+def mcp_endpoint():
+    payload = request.get_json(force=True, silent=True)
+    if payload is None:
+        return jsonify({"jsonrpc": "2.0", "id": None,
+                        "error": {"code": -32700, "message": "Parse error"}}), 400
+    body, status = handle_mcp_request(PublicSlice(town, base_url=request.url_root), payload)
+    if body is None:
+        return Response(status=status)
+    return jsonify(body), status
+
+
+@app.route("/mcp", methods=["GET", "DELETE"])
+def mcp_no_stream():
+    """Stateless server: no SSE stream or sessions. People in a browser get the guide."""
+    if request.method == "GET" and "text/html" in (request.headers.get("Accept") or ""):
+        return redirect(url_for("ai_guide"))
+    return Response(status=405, headers={"Allow": "POST"})
+
+
+@app.get("/ai")
+def ai_guide():
+    return render_template(
+        "ai.html",
+        mcp_url=request.url_root.rstrip("/") + "/mcp",
+        tools=TOOLS_SPEC,
+        manifest=PublicSlice(town).slice_manifest(),
+    )
+
+
+# Ask Fergie is public, so cap it: per visitor and across the whole site.
+_ASK_HITS: dict[str, list[float]] = {}
+_ASK_LIMITS = ((60, 6), (3600, 40))  # (window seconds, max asks) per visitor
+_ASK_SITE_PER_HOUR = 600
+
+
+def _ask_allowed(key: str) -> bool:
+    import time
+
+    now = time.time()
+    site = [t for t in _ASK_HITS.get("*", []) if now - t < 3600]
+    mine = [t for t in _ASK_HITS.get(key, []) if now - t < 3600]
+    if len(site) >= _ASK_SITE_PER_HOUR or any(
+        sum(1 for t in mine if now - t < window) >= cap for window, cap in _ASK_LIMITS
+    ):
+        return False
+    _ASK_HITS["*"] = site + [now]
+    _ASK_HITS[key] = mine + [now]
+    return True
+
+
+@app.post("/api/ask")
+def api_ask():
+    """Questions are answered, never stored."""
+    data = request.get_json(silent=True) or {}
+    if not _ask_allowed(request.remote_addr or "?"):
+        return jsonify({"ok": False, "error": "That's a lot of questions at once. Try again in a minute."}), 429
+    try:
+        result = ask_fergie(PublicSlice(town), data.get("question"), data.get("history"))
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+    return jsonify({"ok": True, "data": result})
 
 
 # ---------------------------------------------------------------------------
