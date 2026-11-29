@@ -151,6 +151,11 @@
   var incoming = new URLSearchParams(window.location.search).get("q");
   if (incoming && incoming.trim()) {
     if (window.history.replaceState) window.history.replaceState(null, "", window.location.pathname);
+    // A question from the home page starts a fresh chat.
+    messages = [];
+    save();
+    log.querySelectorAll(".chat__msg").forEach(function (n) { n.remove(); });
+    refresh();
     ask(incoming.trim());
   }
 

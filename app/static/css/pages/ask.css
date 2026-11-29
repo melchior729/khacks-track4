@@ -12,8 +12,6 @@
 }
 
 .chat__head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 1.5rem; }
-.chat__manual { margin: 12px 0 0; text-align: center; }
-.chat__manual .btn { text-decoration: none; }
 .chat__head h1 { margin: 0; }
 button.chat__new {
   min-height: 40px;
